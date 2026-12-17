@@ -1,0 +1,45 @@
+{
+    "name": "art4/phpstan-json-schema-validator",
+    "description": "Validate json_decode() results against a JSON Schema and let PHPStan know the resulting type",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "3.95.32",
+        "phpstan/extension-installer": "1.4.3",
+        "phpstan/phpstan": "2.3.7",
+        "phpstan/phpstan-deprecation-rules": "2.0.5",
+        "phpstan/phpstan-phpunit": "2.1.2",
+        "phpstan/phpstan-strict-rules": "2.1.1",
+        "phpunit/phpunit": "^11.5 || ^12.5 || ^13.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "Art4\\PhpstanJsonSchemaValidator\\": "src"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Art4\\PhpstanJsonSchemaValidator\\Tests\\": "tests"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "phpstan/extension-installer": true
+        }
+    },
+    "scripts": {
+        "codestyle": "vendor/bin/php-cs-fixer fix",
+        "coverage": "vendor/bin/phpunit --coverage-html=\"build/code-coverage\"",
+        "phpstan": "vendor/bin/phpstan analyze --configuration phpstan.neon",
+        "phpunit": "vendor/bin/phpunit",
+        "qa": [
+            "@phpunit",
+            "@phpstan",
+            "@codestyle --dry-run --diff"
+        ]
+    }
+}
