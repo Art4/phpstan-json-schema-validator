@@ -37,7 +37,7 @@ final readonly class SchemaTypeMapper
 
     private RefinedTypeFactory $refined;
 
-    private IntegerBounds $bounds;
+    private UnmappedKeywordDetector $detector;
 
     public function __construct(private SchemaLoader $loader = new SchemaLoader())
     {
@@ -45,15 +45,16 @@ final readonly class SchemaTypeMapper
         $this->types = new TypeFactory();
         $this->shapes = new ShapeFactory();
         $this->refined = new RefinedTypeFactory();
-        $this->bounds = new IntegerBounds();
+        $this->detector = new UnmappedKeywordDetector();
     }
 
     /**
-     * @param LoadedFiles|null $loadedFiles receives the schema file and every file it references, even if reading fails
+     * @param LoadedFiles|null      $loadedFiles receives the schema file and every file it references, even if reading fails
+     * @param UnmappedKeywords|null $unmapped    receives what could not be reflected in the type
      *
      * @throws InvalidSchemaException if the schema file cannot be read
      */
-    public function mapFile(string $path, ?LoadedFiles $loadedFiles = null): Type
+    public function mapFile(string $path, ?LoadedFiles $loadedFiles = null, ?UnmappedKeywords $unmapped = null): Type
     {
         $loadedFiles ??= new LoadedFiles();
         $loadedFiles->add($path);
@@ -61,17 +62,19 @@ final readonly class SchemaTypeMapper
         $schema = $this->loader->loadFile($path);
         $realPath = (string) \realpath($path);
 
-        return $this->map($schema, new MappingContext($schema, \dirname($realPath), $realPath, $loadedFiles));
+        return $this->map($schema, new MappingContext($schema, \dirname($realPath), $realPath, $loadedFiles, $unmapped ?? new UnmappedKeywords()));
     }
 
     /**
+     * @param UnmappedKeywords|null $unmapped receives what could not be reflected in the type
+     *
      * @throws InvalidSchemaException if the schema is not valid JSON
      */
-    public function mapJson(string $json): Type
+    public function mapJson(string $json, ?UnmappedKeywords $unmapped = null): Type
     {
         $schema = $this->loader->loadJson($json);
 
-        return $this->map($schema, new MappingContext($schema, null, 'inline', new LoadedFiles()));
+        return $this->map($schema, new MappingContext($schema, null, 'inline', new LoadedFiles(), $unmapped ?? new UnmappedKeywords()));
     }
 
     private function map(mixed $schema, MappingContext $context): Type
@@ -90,7 +93,7 @@ final readonly class SchemaTypeMapper
                 'anyOf', 'oneOf' => $this->mapAlternatives($value, $context),
                 'allOf' => $this->mapAllOf($value, $context),
                 '$ref' => $this->mapRef($value, $context),
-                default => null,
+                default => $this->ignore((string) $keyword, $schema, $context),
             };
 
             if ($part instanceof Type) {
@@ -103,6 +106,18 @@ final readonly class SchemaTypeMapper
         }
 
         return $this->types->intersection($parts);
+    }
+
+    /**
+     * Notes a keyword that is not part of the type, if it restricts the data.
+     */
+    private function ignore(string $keyword, \stdClass $schema, MappingContext $context): null
+    {
+        if ($this->detector->isUnmapped($keyword, $schema)) {
+            $context->unmapped->add($keyword);
+        }
+
+        return null;
     }
 
     private function mapTypeKeyword(mixed $type, \stdClass $schema, MappingContext $context): Type
@@ -123,7 +138,7 @@ final readonly class SchemaTypeMapper
     {
         return match ($name) {
             'string' => $this->mapString($schema),
-            'integer' => $this->refined->integer($this->bounds->lower($schema), $this->bounds->upper($schema)),
+            'integer' => $this->refined->integerOf($schema),
             'array' => $this->mapArray($schema, $context),
             'object' => $this->mapObject($schema, $context),
             default => $this->types->primitive($name),
@@ -205,12 +220,7 @@ final readonly class SchemaTypeMapper
 
     private function mapRef(mixed $ref, MappingContext $context): Type
     {
-        $resolved = \is_string($ref) ? $this->refResolver->resolve($ref, $context) : null;
-
-        // A reference that cannot be resolved, or leads back to itself, is not narrowed.
-        if (! $resolved instanceof ResolvedRef || \in_array($resolved->key, $context->visiting, true)) {
-            return $this->types->mixed();
-        }
+        $resolved = $this->refResolver->resolve($ref, $context);
 
         return $this->map($resolved->schema, $resolved->context);
     }

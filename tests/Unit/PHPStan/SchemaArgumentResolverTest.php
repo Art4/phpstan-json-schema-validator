@@ -59,6 +59,15 @@ final class SchemaArgumentResolverTest extends TestCase
         yield 'unrelated named argument' => [[$data, new Arg($path, name: new Identifier('other'))], []];
     }
 
+    public function testParameterOf(): void
+    {
+        $resolver = new SchemaArgumentResolver();
+
+        $this->assertSame('schemaPath', $resolver->parameterOf('validateFile'));
+        $this->assertSame('schemaJson', $resolver->parameterOf('validateJson'));
+        $this->assertNull($resolver->parameterOf('somethingElse'));
+    }
+
     /**
      * @param list<Arg>    $args
      * @param list<string> $expected

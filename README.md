@@ -159,6 +159,22 @@ Put `\PHPStan\dumpType($user);` after the call (or run PHPStan with `--level 10`
 
 The type is never narrower than what the schema guarantees (several keywords of one schema are intersected).
 
+### Strict mode
+
+By default, whatever cannot be expressed as a PHPStan type is widened silently. To be told where the type is less precise than the schema, enable the strict mode in your `phpstan.neon`:
+
+```neon
+parameters:
+    jsonSchemaValidator:
+        strict: true
+```
+
+PHPStan then reports, at every `validateFile()`/`validateJson()` call, each schema keyword that is not reflected in the type (`format`, `pattern`, `not`, `if`/`then`/`else`, `maxLength`, numeric bounds on a non-`integer`, references that cannot be resolved, …):
+
+```
+The schema uses "format", which is not reflected in the PHPStan type. The type is wider than the schema.
+```
+
 ### Known gaps
 
 * JSON integers outside of the PHP integer range (beyond ±9.2e18) are decoded by `json_decode()` as floats. A schema may call them `integer`, but the type is `int` regardless. Bound such values in your schema (`minimum`/`maximum`) or avoid them.

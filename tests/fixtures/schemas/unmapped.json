@@ -1,0 +1,1 @@
+{"type": "object", "properties": {"mail": {"type": "string", "format": "email"}, "other": {"$ref": "missing.json"}}}

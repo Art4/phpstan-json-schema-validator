@@ -27,11 +27,6 @@ use PHPStan\Type\TypeCombinator;
  */
 final readonly class SchemaValidatorReturnTypeExtension implements DynamicMethodReturnTypeExtension
 {
-    private const SCHEMA_PARAMETERS = [
-        'validateFile' => 'schemaPath',
-        'validateJson' => 'schemaJson',
-    ];
-
     public function __construct(
         private SchemaTypeMapper $mapper,
         private SchemaArgumentResolver $argumentResolver,
@@ -44,7 +39,7 @@ final readonly class SchemaValidatorReturnTypeExtension implements DynamicMethod
 
     public function isMethodSupported(MethodReflection $methodReflection): bool
     {
-        return isset(self::SCHEMA_PARAMETERS[$methodReflection->getName()]);
+        return $this->argumentResolver->parameterOf($methodReflection->getName()) !== null;
     }
 
     /**
@@ -53,7 +48,7 @@ final readonly class SchemaValidatorReturnTypeExtension implements DynamicMethod
     public function getTypeFromMethodCall(MethodReflection $methodReflection, MethodCall $methodCall, Scope $scope): ?Type
     {
         $method = $methodReflection->getName();
-        $schemas = $this->argumentResolver->resolve($methodCall, self::SCHEMA_PARAMETERS[$method] ?? '', $scope);
+        $schemas = $this->argumentResolver->resolve($methodCall, $this->argumentResolver->parameterOf($method) ?? '', $scope);
 
         $loadedFiles = new LoadedFiles();
         $types = [];

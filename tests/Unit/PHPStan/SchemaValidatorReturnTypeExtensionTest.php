@@ -17,6 +17,8 @@ use Art4\PhpstanJsonSchemaValidator\PHPStan\SchemaTypeMapper;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\SchemaValidatorReturnTypeExtension;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\ShapeFactory;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\TypeFactory;
+use Art4\PhpstanJsonSchemaValidator\PHPStan\UnmappedKeywordDetector;
+use Art4\PhpstanJsonSchemaValidator\PHPStan\UnmappedKeywords;
 use Art4\PhpstanJsonSchemaValidator\SchemaLoader;
 use Art4\PhpstanJsonSchemaValidator\SchemaValidator;
 use PhpParser\Node\Arg;
@@ -47,6 +49,8 @@ use PHPUnit\Framework\MockObject\Stub;
 #[UsesClass(ShapeFactory::class)]
 #[UsesClass(RefinedTypeFactory::class)]
 #[UsesClass(IntegerBounds::class)]
+#[UsesClass(UnmappedKeywordDetector::class)]
+#[UsesClass(UnmappedKeywords::class)]
 #[UsesClass(TypeFactory::class)]
 #[UsesClass(NumberNormalizer::class)]
 #[UsesClass(SchemaLoader::class)]

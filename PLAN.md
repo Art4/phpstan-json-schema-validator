@@ -6,7 +6,7 @@ A PHP library that takes the result of `json_decode(): mixed`, validates it agai
 
 ## Status
 
-**The PoC works** (`make qa` is green, 100% line coverage). Verified in a separate consumer project (Composer path repository, extension-installer, PHPStan level 10): PHPStan knows the type, reports invented properties, plain `json_decode()` without the validator stays `mixed`, and changing a schema invalidates the result cache. Usage and limits: `README.md`.
+**The PoC works and phase 2 is complete** (`make qa` is green, 100% line coverage). Verified in a separate consumer project (Composer path repository, extension-installer, PHPStan level 10): PHPStan knows the type, reports invented properties, plain `json_decode()` without the validator stays `mixed`, and changing a schema invalidates the result cache. Usage and limits: `README.md`.
 
 ## Core problem
 
@@ -97,6 +97,7 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
 | `src/PHPStan/SchemaTypeMapper.php` | schema to PHPStan type (core) |
 | `src/PHPStan/RefResolver.php`, `MappingContext.php`, `ResolvedRef.php`, `LoadedFiles.php` | `$ref` resolution, recursion guard, file dependencies |
 | `src/PHPStan/TypeFactory.php`, `RefinedTypeFactory.php`, `ShapeFactory.php`, `IntegerBounds.php` | encapsulate PHPStan's static type API (PHPMD coupling limit); ranges, non-empty types, lists, tuples, object shape merging |
+| `src/PHPStan/UnmappedKeywords.php`, `UnmappedKeywordDetector.php`, `UnmappedKeywordsRule.php` | strict mode: collect, detect and report what the type does not reflect |
 | `src/PHPStan/SchemaArgumentResolver.php` | resolve the schema argument (`__DIR__`, concatenation, named arguments) |
 | `src/PHPStan/SchemaValidatorReturnTypeExtension.php` | dynamic return type extension, reports file dependencies |
 | `extension.neon` | service registration, loaded by the extension-installer via `composer.json` (`extra.phpstan.includes`) |
@@ -109,7 +110,7 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
   3. ~~`int<min,max>` from `minimum`/`maximum`/`exclusiveMinimum`/`exclusiveMaximum`~~ done.
   4. ~~`non-empty-string` / `non-empty-list` from `minLength`/`minItems`~~ done.
   5. ~~`prefixItems` as list shape (`items: false`) or `list<A|B>`~~ done.
-  6. Strict mode (Q4).
+  6. ~~Strict mode (Q4)~~ done: `jsonSchemaValidator.strict` (default `false`) enables `UnmappedKeywordsRule`, which reports every keyword (or unresolvable `$ref`) that is not reflected in the type.
 - **Idea:** resolve schema paths relative to the calling file (at runtime via `debug_backtrace`, statically via `Scope::getFile()`), so that `'user.schema.json'` works without `__DIR__` and is constant for PHPStan.
 - **Idea:** make variables and constants built from `__DIR__` resolvable (currently `mixed`).
 - **Open:** package name and namespace are placeholders. 

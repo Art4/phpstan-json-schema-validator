@@ -18,6 +18,16 @@ use PHPStan\Type\TypeCombinator;
  */
 final readonly class RefinedTypeFactory
 {
+    public function __construct(private IntegerBounds $bounds = new IntegerBounds()) {}
+
+    /**
+     * The integer type that the bounds of the schema allow.
+     */
+    public function integerOf(\stdClass $schema): Type
+    {
+        return $this->integer($this->bounds->lower($schema), $this->bounds->upper($schema));
+    }
+
     /**
      * `int<min, max>`; a missing bound is open. An empty range (min above max) cannot be satisfied by any
      * value, such a schema is not narrowed further than `int`.

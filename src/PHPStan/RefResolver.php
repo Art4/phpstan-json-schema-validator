@@ -20,7 +20,24 @@ final readonly class RefResolver
 {
     public function __construct(private SchemaLoader $loader) {}
 
-    public function resolve(string $ref, MappingContext $context): ?ResolvedRef
+    /**
+     * Resolves the reference. One that cannot be resolved, or leads back to a target that is being mapped,
+     * becomes the schema `true` (accepts anything) and is noted as not reflected in the type.
+     */
+    public function resolve(mixed $ref, MappingContext $context): ResolvedRef
+    {
+        $resolved = \is_string($ref) ? $this->tryResolve($ref, $context) : null;
+
+        if ($resolved instanceof ResolvedRef) {
+            return $resolved;
+        }
+
+        $context->unmapped->add('$ref ' . (\is_string($ref) ? $ref : \get_debug_type($ref)));
+
+        return new ResolvedRef(true, $context, '');
+    }
+
+    private function tryResolve(string $ref, MappingContext $context): ?ResolvedRef
     {
         [$file, $fragment] = \explode('#', $ref, 2) + [1 => ''];
 
@@ -38,7 +55,12 @@ final readonly class RefResolver
 
         $key = $document->documentId . '#' . $fragment;
 
-        return new ResolvedRef($target, new MappingContext($document->root, $document->directory, $document->documentId, $context->loadedFiles, [...$context->visiting, $key]), $key);
+        // A reference that leads back to a target that is being mapped would never end.
+        if (\in_array($key, $context->visiting, true)) {
+            return null;
+        }
+
+        return new ResolvedRef($target, new MappingContext($document->root, $document->directory, $document->documentId, $context->loadedFiles, $context->unmapped, [...$context->visiting, $key]), $key);
     }
 
     private function loadDocument(string $file, MappingContext $context): ?MappingContext
@@ -58,7 +80,7 @@ final readonly class RefResolver
 
         $realPath = (string) \realpath($path);
 
-        return new MappingContext($schema, \dirname($realPath), $realPath, $context->loadedFiles, $context->visiting);
+        return new MappingContext($schema, \dirname($realPath), $realPath, $context->loadedFiles, $context->unmapped, $context->visiting);
     }
 
     private function followPointer(mixed $node, string $fragment): mixed

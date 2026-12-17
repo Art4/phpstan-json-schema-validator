@@ -25,6 +25,22 @@ final readonly class SchemaArgumentResolver
     private const SCHEMA_ARGUMENT_POSITION = 1;
 
     /**
+     * The parameter of each SchemaValidator method that takes the schema.
+     */
+    private const SCHEMA_PARAMETERS = [
+        'validateFile' => 'schemaPath',
+        'validateJson' => 'schemaJson',
+    ];
+
+    /**
+     * The name of the schema parameter of a SchemaValidator method, null if the method has none.
+     */
+    public function parameterOf(string $method): ?string
+    {
+        return self::SCHEMA_PARAMETERS[$method] ?? null;
+    }
+
+    /**
      * @return list<string> all values the argument can have, empty if they are not known
      */
     public function resolve(MethodCall $methodCall, string $parameterName, Scope $scope): array

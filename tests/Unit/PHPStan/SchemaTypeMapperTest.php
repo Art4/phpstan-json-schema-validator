@@ -15,6 +15,8 @@ use Art4\PhpstanJsonSchemaValidator\PHPStan\ResolvedRef;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\SchemaTypeMapper;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\ShapeFactory;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\TypeFactory;
+use Art4\PhpstanJsonSchemaValidator\PHPStan\UnmappedKeywordDetector;
+use Art4\PhpstanJsonSchemaValidator\PHPStan\UnmappedKeywords;
 use Art4\PhpstanJsonSchemaValidator\SchemaLoader;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\Type\VerbosityLevel;
@@ -29,6 +31,8 @@ use PHPUnit\Framework\Attributes\UsesClass;
 #[CoversClass(RefResolver::class)]
 #[CoversClass(ResolvedRef::class)]
 #[CoversClass(ShapeFactory::class)]
+#[CoversClass(UnmappedKeywords::class)]
+#[CoversClass(UnmappedKeywordDetector::class)]
 #[CoversClass(RefinedTypeFactory::class)]
 #[CoversClass(IntegerBounds::class)]
 #[CoversClass(TypeFactory::class)]
@@ -243,5 +247,54 @@ final class SchemaTypeMapperTest extends PHPStanTestCase
         $this->expectException(InvalidSchemaException::class);
 
         (new SchemaTypeMapper())->mapJson('{');
+    }
+
+    /**
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function provideSchemasWithUnmappedParts(): iterable
+    {
+        yield 'nothing is lost' => ['{"type": "object", "properties": {"a": {"type": "string", "minLength": 1}}, "required": ["a"]}', []];
+        yield 'format' => ['{"type": "string", "format": "email"}', ['format']];
+        yield 'several keywords once each' => [
+            '{"type": "object", "properties": {"a": {"type": "string", "pattern": "^a"}, "b": {"type": "string", "pattern": "^b", "maxLength": 3}}}',
+            ['pattern', 'maxLength'],
+        ];
+        yield 'conditional keywords' => ['{"if": {}, "then": {}, "else": {}, "not": {}}', ['if', 'then', 'else', 'not']];
+        yield 'in a branch' => ['{"anyOf": [{"type": "string", "format": "uri"}, {"type": "null"}]}', ['format']];
+        yield 'bounds of an integer are mapped' => ['{"type": "integer", "minimum": 1, "maximum": 5, "exclusiveMinimum": 0, "exclusiveMaximum": 9}', []];
+        yield 'bounds of an integer in a type list are mapped' => ['{"type": ["integer", "null"], "minimum": 1}', []];
+        yield 'bounds of a number are not mapped' => ['{"type": "number", "minimum": 0}', ['minimum']];
+        yield 'bounds without a type are not mapped' => ['{"maximum": 0}', ['maximum']];
+        yield 'annotations are no loss' => ['{"title": "t", "description": "d", "default": 1, "examples": [1], "$comment": "c", "additionalProperties": false}', []];
+        yield 'remote ref' => ['{"$ref": "https://example.com/schema.json"}', ['$ref https://example.com/schema.json']];
+        yield 'ref that is not a string' => ['{"$ref": 1}', ['$ref int']];
+        yield 'missing local ref' => ['{"$ref": "#/$defs/missing"}', ['$ref #/$defs/missing']];
+        yield 'recursive ref' => [
+            '{"$defs": {"n": {"type": "object", "properties": {"next": {"$ref": "#/$defs/n"}}}}, "$ref": "#/$defs/n"}',
+            ['$ref #/$defs/n'],
+        ];
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('provideSchemasWithUnmappedParts')]
+    public function testItReportsWhatIsNotReflectedInTheType(string $schema, array $expected): void
+    {
+        $unmapped = new UnmappedKeywords();
+
+        (new SchemaTypeMapper())->mapJson($schema, $unmapped);
+
+        $this->assertSame($expected, $unmapped->all());
+    }
+
+    public function testItReportsWhatIsNotReflectedInTheTypeOfAFile(): void
+    {
+        $unmapped = new UnmappedKeywords();
+
+        (new SchemaTypeMapper())->mapFile(self::SCHEMAS . '/unmapped.json', null, $unmapped);
+
+        $this->assertSame(['format', '$ref missing.json'], $unmapped->all());
     }
 }

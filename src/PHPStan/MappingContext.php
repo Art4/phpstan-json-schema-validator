@@ -16,6 +16,7 @@ final readonly class MappingContext
      * @param string|null  $directory the directory of the schema file, null for an inline schema
      * @param string       $documentId identifies the document (file path or "inline")
      * @param LoadedFiles  $loadedFiles collects the schema files that are read
+     * @param UnmappedKeywords $unmapped collects what cannot be reflected in the type
      * @param list<string> $visiting  keys of the `$ref` targets that are currently being mapped
      */
     public function __construct(
@@ -23,6 +24,7 @@ final readonly class MappingContext
         public ?string $directory,
         public string $documentId,
         public LoadedFiles $loadedFiles,
+        public UnmappedKeywords $unmapped,
         public array $visiting = [],
     ) {}
 }
