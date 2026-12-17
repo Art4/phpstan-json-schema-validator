@@ -19,6 +19,19 @@ echo $user->doesNotExist;       // PHPStan error: undefined property
 
 > **Status: proof of concept.** The API and the supported keywords are small on purpose, see [PLAN.md](PLAN.md).
 
+## Installation
+
+```
+composer require art4/phpstan-json-schema-validator
+```
+
+With [phpstan/extension-installer](https://github.com/phpstan/extension-installer) the PHPStan extension is registered automatically. Otherwise add it to your `phpstan.neon`:
+
+```neon
+includes:
+    - vendor/art4/phpstan-json-schema-validator/extension.neon
+```
+
 ## How it works
 
 * `SchemaValidator::validateFile()` / `validateJson()` validate the data with [opis/json-schema](https://github.com/opis/json-schema) (draft 2020-12 by default) and return the data **unchanged** (type `mixed` at runtime). Invalid data throws a `ValidationException` (errors by JSON pointer), an unusable schema an `InvalidSchemaException`.
@@ -61,3 +74,7 @@ PHP runs only in Docker, never on the host. See [CLAUDE.md](CLAUDE.md).
 make qa     # phpunit, phpstan level 10, phpmd, rector, php-cs-fixer, 100% coverage gate
 make shell  # shell in the dev container
 ```
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE).

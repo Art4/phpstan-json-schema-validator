@@ -1,6 +1,8 @@
 # phpstan-json-schema-validator
 
-Planung, Entscheidungen und Umsetzungsstand: `PLAN.md`. Nutzung: `README.md`.
+Plan, decisions and implementation status: `PLAN.md`. Usage: `README.md`.
+
+Everything in this repository (docs, comments, commit messages) is written in English.
 
 ## Development environment
 

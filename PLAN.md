@@ -1,104 +1,105 @@
-# Plan: JSON-Schema-validierte `json_decode()`-Werte mit PHPStan Level 10
+# Plan: JSON Schema validated `json_decode()` values with PHPStan level 10
 
-## Ziel
+## Goal
 
-Eine PHP-Library, die den Rückgabewert von `json_decode(): mixed` gegen ein JSON Schema prüft und etwas zurückgibt, bei dem PHPStan (Level 10) den Inhalt statisch kennt. Es ist zunächst ein Proof of Concept, der klein bleibt.
+A PHP library that takes the result of `json_decode(): mixed`, validates it against a JSON Schema and returns something PHPStan (level 10) knows the content of. It is a proof of concept first and stays small.
 
 ## Status
 
-**PoC funktioniert** (Stand: `make qa` grün, 100 % Line-Coverage). Praxistest in einem separaten Consumer-Projekt (Composer-Path-Repo, extension-installer, PHPStan Level 10): PHPStan kennt den Typ, meldet erfundene Properties, `json_decode()` ohne Validator bleibt `mixed`, und eine Schema-Änderung invalidiert den Result-Cache. Nutzung und Grenzen: `README.md`.
+**The PoC works** (`make qa` is green, 100% line coverage). Verified in a separate consumer project (Composer path repository, extension-installer, PHPStan level 10): PHPStan knows the type, reports invented properties, plain `json_decode()` without the validator stays `mixed`, and changing a schema invalidates the result cache. Usage and limits: `README.md`.
 
-## Kernproblem
+## Core problem
 
-Das JSON Schema gibt es erst zur Laufzeit, PHPStan braucht den Typ zur Analysezeit. Das Schema muss deshalb beides bedienen: zur Laufzeit prüfen, statisch den Typ liefern.
+The JSON Schema only exists at runtime, PHPStan needs the type at analysis time. The schema therefore has to serve both: validate at runtime, provide the type statically.
 
-## Ansatz
+## Approach
 
-Eine PHPStan-Extension (`DynamicMethodReturnTypeExtension`) liest dasselbe Schema zur Analysezeit, das zur Laufzeit validiert, und berechnet daraus den Rückgabetyp, z. B. `object{name: string, age?: int}`. Die Methoden geben zur Laufzeit `mixed` zurück. Ohne installierte Extension bleibt es bei `mixed`, das degradiert gutmütig.
+A PHPStan extension (`DynamicMethodReturnTypeExtension`) reads, at analysis time, the same schema that is validated at runtime and computes the return type from it, e.g. `object{name: string, age?: int}`. At runtime the methods return `mixed`. Without the extension installed the type stays `mixed`, which degrades gracefully.
 
-Verworfene Alternativen: Codegenerierung von DTOs (existiert, z. B. swaggest), eine PHP-DSL mit Generics (kein echtes JSON Schema), die umgekehrte Richtung nach Valinor-Art (löst den Fall mit vorgegebenem Schema nicht).
+Rejected alternatives: code generation of DTOs (exists already, e.g. swaggest), a PHP DSL with generics (not real JSON Schema), the reverse direction à la Valinor (does not solve the case of a given schema).
 
-## Existiert das schon?
+## Does it exist already?
 
-Nach zwei Websuchen: nein, es wurde keine Extension gefunden, die ein JSON Schema liest und daraus den Typ der validierten Daten ableitet. Die Suche ist kein Beweis, dass es nichts gibt.
+After two web searches: no, no extension was found that reads a JSON Schema and derives the type of the validated data from it. The search is no proof that nothing exists.
 
-- [PHPStan-Discussion #5688](https://github.com/phpstan/phpstan/discussions/5688): genau dieses Problem. Der Maintainer empfahl eine eigene Klasse pro Endpoint und einen generischen `Validator<T>`, keine Schema→Typ-Extension.
-- [amiut/phpstan-type-utilities](https://packagist.org/packages/amiut/phpstan-type-utilities): experimentell, leitet Array-Shapes aus PHPDoc ab, wandelt aber kein Schema in den Datentyp um.
-- [PHPStan-Issue #11752](https://github.com/phpstan/phpstan/issues/11752): `json-string`-Typ, nur ein Proposal.
-- Die Mechanik liefern [Dynamic Return Type Extensions](https://phpstan.org/developing-extensions/dynamic-return-type-extensions).
+- [PHPStan discussion #5688](https://github.com/phpstan/phpstan/discussions/5688): exactly this problem. The maintainer recommended a class per endpoint and a generic `Validator<T>`, not a schema-to-type extension.
+- [amiut/phpstan-type-utilities](https://packagist.org/packages/amiut/phpstan-type-utilities): experimental, derives array shapes from PHPDoc, but does not turn a schema into the data type.
+- [PHPStan issue #11752](https://github.com/phpstan/phpstan/issues/11752): `json-string` type, only a proposal.
+- The mechanism is provided by [dynamic return type extensions](https://phpstan.org/developing-extensions/dynamic-return-type-extensions).
 
-## Entscheidungen
+## Decisions
 
-| # | Thema | Entscheidung |
+| # | Topic | Decision |
 |---|---|---|
-| Q1 | Datenform | Nur `stdClass` (`json_decode($json)` ohne `assoc`), Typ als Object-Shape. Array-Modus später oder gar nicht. |
-| Q2 | Schema-Quelle | Dateipfad oder JSON-String (z. B. Nowdoc). In beiden Fällen muss das Argument für PHPStan konstant sein, sonst `mixed`. |
-| Q3 | PHPStan | Nur `phpstan/phpstan ^2.1`, entwickelt gegen die aktuelle Version (derzeit 2.3.7). |
-| Q4 | Nicht abbildbare Keywords | Lenient: still zum gröberen Typ weiten, kein PHPStan-Fehler. Ein strict-Modus kommt später. |
-| Q5 | Paketzuschnitt | Ein Composer-Paket mit Extension, intern getrennt in `Runtime/` und `PHPStan/`. `phpstan/phpstan` bleibt `require-dev`, Einbindung über `extra.phpstan.includes` bzw. extension-installer. |
-| Q6 | Validator-Backend | `opis/json-schema ^2.6`, Draft 2020-12 als Default, hinter einem kleinen eigenen Interface. |
-| Q8 | `integer` und `1.0` | PoC bildet `integer` auf `int` ab. Bekannte, dokumentierte Lücke: `1.0` gilt als integer, `json_decode` liefert `float`. Test macht sie sichtbar. Phase 2 normalisiert solche Werte nach der Validierung. |
-| Q9 | API | `final class SchemaValidator` im Namespace `Art4\PhpstanJsonSchemaValidator` mit zwei Instanzmethoden: `validateFile(mixed $data, string $schemaPath): mixed` und `validateJson(mixed $data, string $schemaJson): mixed`. Zwei Methoden, damit nicht geraten werden muss, ob ein String Pfad oder JSON ist. |
-| Q10 | Fehler | `ValidationException` bei ungültigen Daten (alle Fehler mit JSON-Pointer-Pfad und Meldung), `InvalidSchemaException` bei fehlendem oder kaputtem Schema. Bei Erfolg kommen die Daten unverändert zurück. |
-| Q11 | Keyword-Umfang PoC | `type` (auch als Liste, z. B. `["string","null"]`), `properties` mit `required`, `items`, `enum`, `const`, `anyOf`, `oneOf`, lokale `$ref`. Alles andere wird geweitet. |
-| Q12 | `$ref` | Relative Datei-Refs (relativ zum Schema) und lokale `#/…`. Keine Remote-Refs. Opis muss zur Laufzeit dasselbe auflösen wie die Analyse. |
-| Q13 | Tests | Konsistenztest: Beispieldokumente (gültig und ungültig) werden von Opis geprüft, gültige müssen vom berechneten Typ akzeptiert werden. Dazu `assertType()`-Tests pro Keyword. |
-| Q14 | Reihenfolge | TDD von innen nach außen: `SchemaTypeMapper`, dann `SchemaValidator`, dann Extension. Jeder Schritt ein eigener Commit, `make qa` vor jedem Commit grün. |
+| Q1 | Data shape | `stdClass` only (`json_decode($json)` without `assoc`), type as object shape. Array mode later or never. |
+| Q2 | Schema source | File path or JSON string (e.g. nowdoc). In both cases the argument must be constant for PHPStan, otherwise `mixed`. |
+| Q3 | PHPStan | Only `phpstan/phpstan ^2.1`, developed against the current version (2.3.7 at the time). |
+| Q4 | Keywords that cannot be mapped | Lenient: silently widen to the coarser type, no PHPStan error. A strict mode comes later. |
+| Q5 | Package layout | One Composer package with the extension, internally separated into runtime and `PHPStan/`. `phpstan/phpstan` stays `require-dev`, registered via `extra.phpstan.includes` / extension-installer. |
+| Q6 | Validator backend | `opis/json-schema ^2.6`, draft 2020-12 as default. |
+| Q8 | `integer` and `1.0` | The PoC maps `integer` to `int`. Known, documented gap: `1.0` is an integer for JSON Schema, but `json_decode` returns a `float`. A test documents it. Phase 2 normalizes such values after validation. |
+| Q9 | API | `final class SchemaValidator` in namespace `Art4\PhpstanJsonSchemaValidator` with two instance methods: `validateFile(mixed $data, string $schemaPath): mixed` and `validateJson(mixed $data, string $schemaJson): mixed`. Two methods so that nothing has to guess whether a string is a path or JSON. |
+| Q10 | Errors | `ValidationException` for invalid data (all errors with JSON pointer path and message), `InvalidSchemaException` for a missing or broken schema. On success the data is returned unchanged. |
+| Q11 | PoC keyword scope | `type` (also as list, e.g. `["string","null"]`), `properties` with `required`, `items`, `enum`, `const`, `anyOf`, `oneOf`, local `$ref`. Everything else is widened. |
+| Q12 | `$ref` | Relative file refs (relative to the schema) and local `#/…`. No remote refs. |
+| Q13 | Tests | Consistency-oriented tests per keyword plus `assertType()` tests that let PHPStan analyse real code. |
+| Q14 | Order | TDD from the inside out: `SchemaTypeMapper`, then `SchemaValidator`, then the extension. One commit per step, `make qa` green before every commit. |
+| Q15 | Language | Everything in the repository (docs, comments, commit messages) is in English. |
 
-## Mapping Schema → Typ (PoC)
+## Mapping schema to type (PoC)
 
-| Schema | PHPStan-Typ |
+| Schema | PHPStan type |
 |---|---|
 | `string` / `boolean` / `null` | `string` / `bool` / `null` |
-| `integer` | `int` (siehe Q8) |
+| `integer` | `int` (see Q8) |
 | `number` | `int\|float` |
-| `type` als Liste | Union der Einzeltypen |
-| `enum` / `const` | Union von Literalen |
+| `type` as list | union of the single types |
+| `enum` / `const` | union of literals |
 | `array` + `items` | `list<T>` |
 | `object` + `properties` + `required` | `object{a: T, b?: U}` |
-| `anyOf` / `oneOf` | Union |
-| lokale und relative `$ref` | auflösen |
-| alles andere (`format`, `pattern`, `if/then/else`, `not`, `allOf`, …) | auf den Basistyp weiten |
+| `anyOf` / `oneOf` | union |
+| local and relative `$ref` | resolved |
+| everything else (`format`, `pattern`, `if/then/else`, `not`, `allOf`, …) | widened to the base type |
 
-## Grundregeln
+## Ground rules
 
-1. **Soundness:** Der Typ darf nie enger sein als das, was die Validierung garantiert. Im Zweifel weiter werden. Einzige bekannte Ausnahme im PoC ist Q8.
-2. **Offene Objekte:** Ohne `additionalProperties: false` sind Extra-Keys erlaubt. Object-Shapes sind dafür offen, das ist beim Bau gegen die PHPStan-Version zu bestätigen.
-3. **`default`** wird nicht angewendet, ein optionales Feld bleibt optional.
+1. **Soundness:** the type must never be narrower than what the validation guarantees. When in doubt, widen. The only known exception in the PoC is Q8.
+2. **Open objects:** without `additionalProperties: false`, extra keys are allowed. Object shapes are open, which was confirmed against PHPStan 2.3.7.
+3. **`default`** is not applied, an optional field stays optional.
 
-## Qualitätsregeln
+## Quality rules
 
-- PHP läuft nur in Docker (`make …`), nie auf dem Host.
-- 100 % Line-Coverage vom ersten Code an und dauerhaft (`make coverage-check`).
-- Keine Git-Forge und keine CI: Alles muss lokal mit `make qa` grün sein.
+- PHP only runs in Docker (`make …`), never on the host.
+- 100% line coverage from the first line of code, permanently (`make coverage-check`).
+- No Git forge and no CI: everything must be green locally with `make qa`.
 - Details in `CLAUDE.md`.
 
-## Geklärte Fakten (vorher offen)
+## Verified facts (previously open)
 
-1. **Result-Cache:** PHPStan 2.3 bietet `DependencyTracker::trackFileDependency()` (im `Scope`-Parameter von Dynamic-Return-Type-Extensions). Die Extension meldet jede gelesene Schema-Datei, auch per `$ref` eingebundene und nicht vorhandene. Eine Schema-Änderung invalidiert den Cache, im Consumer-Projekt verifiziert.
-2. **Coverage der Extension:** Während PHPStan analysiert, ist Xdebug-Coverage gestoppt (`xdebug_code_coverage_started()` ist `false`, vermutlich wegen Fibers). Typtests über `TypeInferenceTestCase` zählen deshalb **nicht** in das Coverage-Gate. Lösung: die Extension wird zusätzlich direkt als Unit-Test mit gestubbtem `Scope` getestet (100 % Coverage), `tests/PHPStan/data` bleibt als End-to-End-Beweis (`#[CoversNothing]`).
-3. **Object-Shapes:** `object{name: string, age?: int}` mit optionalen Properties und Keys wie `foo-bar` funktionieren in PHPStan 2.3.7. Numerische Property-Namen (PHP macht sie zu int-Keys) werden zu `stdClass` geweitet.
-4. **`__DIR__`:** PHPStan behandelt `__DIR__` absichtlich **nicht** als konstanten String (nur `literal-string`). Der Aufruf `__DIR__ . '/x.json'` wäre sonst nie auflösbar. Die Extension wertet `__DIR__` und `.`-Verkettungen daher selbst aus dem AST aus (`SchemaArgumentResolver`). Eine Variable oder Konstante, die aus `__DIR__` gebaut ist, ist weiterhin nicht auflösbar (Rückgabetyp `mixed`).
-5. **Mountpunkt-Falle:** In Docker darf nichts nach `/lib` gemountet werden (Symlink auf `/usr/lib` im Image).
+1. **Result cache:** PHPStan 2.3 offers `DependencyTracker::trackFileDependency()` (in the `Scope` parameter of dynamic return type extensions). The extension reports every schema file it read, including files pulled in via `$ref` and files that do not exist. Changing a schema invalidates the cache; verified in the consumer project.
+2. **Coverage of the extension:** while PHPStan analyses, Xdebug coverage is stopped (`xdebug_code_coverage_started()` is `false`, presumably because of fibers). Type tests via `TypeInferenceTestCase` therefore do **not** count towards the coverage gate. Solution: the extension is additionally unit-tested directly with a stubbed `Scope` (100% coverage); `tests/PHPStan/data` stays as end-to-end proof (`#[CoversNothing]`).
+3. **Object shapes:** `object{name: string, age?: int}` with optional properties and keys like `foo-bar` work in PHPStan 2.3.7. Numeric property names (PHP turns them into int keys) are widened to `stdClass`.
+4. **`__DIR__`:** PHPStan deliberately does **not** treat `__DIR__` as a constant string (only `literal-string`). `__DIR__ . '/x.json'` would otherwise never be resolvable, so the extension evaluates `__DIR__` and `.` concatenations from the syntax tree itself (`SchemaArgumentResolver`). A variable or constant built from `__DIR__` is still not resolvable (return type `mixed`).
+5. **Mount point trap:** in Docker nothing may be mounted at `/lib` (symlink to `/usr/lib` in the image).
 
-## Umsetzung
+## Implementation
 
-| Datei | Aufgabe |
+| File | Purpose |
 |---|---|
-| `src/SchemaValidator.php` | Laufzeit-API (`validateFile`, `validateJson`), Opis-Backend |
-| `src/SchemaLoader.php` | Schema aus Datei oder String lesen (`stdClass`) |
+| `src/SchemaValidator.php` | runtime API (`validateFile`, `validateJson`), Opis backend |
+| `src/SchemaLoader.php` | read a schema from a file or a string (`stdClass`) |
 | `src/Exception/` | `ValidationException`, `InvalidSchemaException` |
-| `src/PHPStan/SchemaTypeMapper.php` | Schema → PHPStan-Typ (Kern) |
-| `src/PHPStan/RefResolver.php`, `MappingContext.php`, `ResolvedRef.php`, `LoadedFiles.php` | `$ref`-Auflösung, Rekursionsschutz, Datei-Abhängigkeiten |
-| `src/PHPStan/TypeFactory.php`, `ShapeFactory.php` | Kapseln PHPStans statische Typ-API (Kopplungslimit von PHPMD) |
-| `src/PHPStan/SchemaArgumentResolver.php` | Schema-Argument auflösen (`__DIR__`, Konkatenation, benannte Argumente) |
-| `src/PHPStan/SchemaValidatorReturnTypeExtension.php` | Dynamic-Return-Type-Extension, meldet Datei-Abhängigkeiten |
-| `extension.neon` | Service-Registrierung, per `composer.json` (`extra.phpstan.includes`) vom extension-installer geladen |
+| `src/PHPStan/SchemaTypeMapper.php` | schema to PHPStan type (core) |
+| `src/PHPStan/RefResolver.php`, `MappingContext.php`, `ResolvedRef.php`, `LoadedFiles.php` | `$ref` resolution, recursion guard, file dependencies |
+| `src/PHPStan/TypeFactory.php`, `ShapeFactory.php` | encapsulate PHPStan's static type API (PHPMD coupling limit) |
+| `src/PHPStan/SchemaArgumentResolver.php` | resolve the schema argument (`__DIR__`, concatenation, named arguments) |
+| `src/PHPStan/SchemaValidatorReturnTypeExtension.php` | dynamic return type extension, reports file dependencies |
+| `extension.neon` | service registration, loaded by the extension-installer via `composer.json` (`extra.phpstan.includes`) |
 
-## Phase 2 und später
+## Phase 2 and later
 
-- **Phase 2:** `allOf` (Intersection oder Merge), `int<min,max>`, `non-empty-*`, `prefixItems`, Normalisierung zu `int` (Q8), strict-Modus (Q4).
-- **Idee:** Schema-Pfade relativ zur aufrufenden Datei auflösen (zur Laufzeit per `debug_backtrace`, statisch über `Scope::getFile()`), damit `'user.schema.json'` ohne `__DIR__` funktioniert und für PHPStan konstant ist.
-- **Idee:** Variablen/Konstanten, die aus `__DIR__` gebaut sind, auflösbar machen (aktuell `mixed`).
-- **Offen:** Lizenz, Paketname und Namespace sind Platzhalter (`composer.json`, MIT). `1.0` bei `enum`/`const` mit ganzzahligen Werten hat dieselbe Lücke wie Q8.
-- **Später:** rekursive Schemas, Array-Modus, Typ-Alias oder Stub-Export (`@phpstan-import-type`), Remote-Refs bewusst nicht.
+- **Phase 2:** `allOf` (intersection or merge), `int<min,max>`, `non-empty-*`, `prefixItems`, normalization to `int` (Q8), strict mode (Q4).
+- **Idea:** resolve schema paths relative to the calling file (at runtime via `debug_backtrace`, statically via `Scope::getFile()`), so that `'user.schema.json'` works without `__DIR__` and is constant for PHPStan.
+- **Idea:** make variables and constants built from `__DIR__` resolvable (currently `mixed`).
+- **Open:** package name and namespace are placeholders. `1.0` in `enum`/`const` with integral values has the same gap as Q8.
+- **Later:** recursive schemas, array mode, type alias or stub export (`@phpstan-import-type`); remote refs deliberately not.
