@@ -37,9 +37,9 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
 | Q4 | Keywords that cannot be mapped | Lenient: silently widen to the coarser type, no PHPStan error. A strict mode comes later. |
 | Q5 | Package layout | One Composer package with the extension, internally separated into runtime and `PHPStan/`. `phpstan/phpstan` stays `require-dev`, registered via `extra.phpstan.includes` / extension-installer. |
 | Q6 | Validator backend | `opis/json-schema ^2.6`, draft 2020-12 as default. |
-| Q8 | `integer` and `1.0` | The PoC maps `integer` to `int`. Known, documented gap: `1.0` is an integer for JSON Schema, but `json_decode` returns a `float`. A test documents it. Phase 2 normalizes such values after validation. |
+| Q8 | `integer` and `1.0` | **Resolved in phase 2.** `NumberNormalizer` turns floats without a fractional part that fit into a PHP integer into `int` *before* validation; the normalized copy is validated and returned (the argument is not modified). `integer` maps to `int`, `enum`/`const` literals are normalized the same way. Remaining gap: JSON integers beyond the PHP integer range arrive as floats. |
 | Q9 | API | `final class SchemaValidator` in namespace `Art4\PhpstanJsonSchemaValidator` with two instance methods: `validateFile(mixed $data, string $schemaPath): mixed` and `validateJson(mixed $data, string $schemaJson): mixed`. Two methods so that nothing has to guess whether a string is a path or JSON. |
-| Q10 | Errors | `ValidationException` for invalid data (all errors with JSON pointer path and message), `InvalidSchemaException` for a missing or broken schema. On success the data is returned unchanged. |
+| Q10 | Errors | `ValidationException` for invalid data (all errors with JSON pointer path and message), `InvalidSchemaException` for a missing or broken schema. On success the data is returned, with integral floats normalized to `int` (see Q8). |
 | Q11 | PoC keyword scope | `type` (also as list, e.g. `["string","null"]`), `properties` with `required`, `items`, `enum`, `const`, `anyOf`, `oneOf`, local `$ref`. Everything else is widened. |
 | Q12 | `$ref` | Relative file refs (relative to the schema) and local `#/…`. No remote refs. |
 | Q13 | Tests | Consistency-oriented tests per keyword plus `assertType()` tests that let PHPStan analyse real code. |
@@ -63,7 +63,7 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
 
 ## Ground rules
 
-1. **Soundness:** the type must never be narrower than what the validation guarantees. When in doubt, widen. The only known exception in the PoC is Q8.
+1. **Soundness:** the type must never be narrower than what the validation guarantees. When in doubt, widen. The only known exception is Q8 (JSON integers beyond the PHP integer range).
 2. **Open objects:** without `additionalProperties: false`, extra keys are allowed. Object shapes are open, which was confirmed against PHPStan 2.3.7.
 3. **`default`** is not applied, an optional field stays optional.
 
@@ -88,6 +88,7 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
 |---|---|
 | `src/SchemaValidator.php` | runtime API (`validateFile`, `validateJson`), Opis backend |
 | `src/SchemaLoader.php` | read a schema from a file or a string (`stdClass`) |
+| `src/NumberNormalizer.php` | integral floats to `int` (Q8), used by the validator and for literals in the mapper |
 | `src/Exception/` | `ValidationException`, `InvalidSchemaException` |
 | `src/PHPStan/SchemaTypeMapper.php` | schema to PHPStan type (core) |
 | `src/PHPStan/RefResolver.php`, `MappingContext.php`, `ResolvedRef.php`, `LoadedFiles.php` | `$ref` resolution, recursion guard, file dependencies |
@@ -98,8 +99,14 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
 
 ## Phase 2 and later
 
-- **Phase 2:** `allOf` (intersection or merge), `int<min,max>`, `non-empty-*`, `prefixItems`, normalization to `int` (Q8), strict mode (Q4).
+- **Phase 2:**
+  1. ~~Normalization of integral floats to `int` (Q8)~~ done.
+  2. `allOf` (intersection or merge).
+  3. `int<min,max>` from `minimum`/`maximum`.
+  4. `non-empty-string` / `non-empty-list` from `minLength`/`minItems`.
+  5. `prefixItems` as list shape.
+  6. Strict mode (Q4).
 - **Idea:** resolve schema paths relative to the calling file (at runtime via `debug_backtrace`, statically via `Scope::getFile()`), so that `'user.schema.json'` works without `__DIR__` and is constant for PHPStan.
 - **Idea:** make variables and constants built from `__DIR__` resolvable (currently `mixed`).
-- **Open:** package name and namespace are placeholders. `1.0` in `enum`/`const` with integral values has the same gap as Q8.
+- **Open:** package name and namespace are placeholders. 
 - **Later:** recursive schemas, array mode, type alias or stub export (`@phpstan-import-type`); remote refs deliberately not.

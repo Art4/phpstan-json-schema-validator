@@ -6,6 +6,7 @@ namespace Art4\PhpstanJsonSchemaValidator\Tests\Unit;
 
 use Art4\PhpstanJsonSchemaValidator\Exception\InvalidSchemaException;
 use Art4\PhpstanJsonSchemaValidator\Exception\ValidationException;
+use Art4\PhpstanJsonSchemaValidator\NumberNormalizer;
 use Art4\PhpstanJsonSchemaValidator\SchemaLoader;
 use Art4\PhpstanJsonSchemaValidator\SchemaValidator;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -14,6 +15,7 @@ use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(SchemaValidator::class)]
+#[UsesClass(NumberNormalizer::class)]
 #[UsesClass(SchemaLoader::class)]
 #[UsesClass(InvalidSchemaException::class)]
 #[UsesClass(ValidationException::class)]
@@ -21,13 +23,13 @@ final class SchemaValidatorTest extends TestCase
 {
     private const SCHEMAS = __DIR__ . '/../fixtures/schemas';
 
-    public function testValidateFileReturnsTheDataUnchanged(): void
+    public function testValidateFileReturnsTheData(): void
     {
         $data = \json_decode('{"name": "Ada", "age": 36}');
 
         $result = (new SchemaValidator())->validateFile($data, self::SCHEMAS . '/person.json');
 
-        $this->assertSame($data, $result);
+        $this->assertEquals($data, $result);
     }
 
     public function testValidateFileThrowsForInvalidData(): void
@@ -49,7 +51,7 @@ final class SchemaValidatorTest extends TestCase
         $validator = new SchemaValidator();
         $valid = \json_decode('{"name": "Ada", "age": 36}');
 
-        $this->assertSame($valid, $validator->validateFile($valid, self::SCHEMAS . '/refs/main.json'));
+        $this->assertEquals($valid, $validator->validateFile($valid, self::SCHEMAS . '/refs/main.json'));
 
         $this->expectException(ValidationException::class);
 
@@ -75,7 +77,7 @@ final class SchemaValidatorTest extends TestCase
         (new SchemaValidator())->validateFile(1, $path);
     }
 
-    public function testValidateJsonReturnsTheDataUnchanged(): void
+    public function testValidateJsonReturnsTheData(): void
     {
         $data = \json_decode('["a", "b"]');
 
@@ -130,26 +132,27 @@ final class SchemaValidatorTest extends TestCase
         (new SchemaValidator())->validateJson(\json_decode('{}', true), '{"type": "object"}');
     }
 
-    /**
-     * Known gap (see PLAN.md, Q8): JSON Schema treats 1.0 as an integer, json_decode() returns a float for it,
-     * but the type derived from "integer" is int. This test documents the behaviour until the data is normalized.
-     *
-     * The schema comes from a data provider, so it is not a constant for PHPStan and the extension does not
-     * narrow the type of the result (which would be int).
-     */
-    #[DataProvider('provideIntegerSchema')]
-    public function testKnownGapAnIntegralFloatIsValidForTypeInteger(string $schema): void
+    public function testAnIntegralFloatIsAnIntegerAndComesBackAsInt(): void
     {
-        $result = (new SchemaValidator())->validateJson(\json_decode('1.0'), $schema);
+        $result = (new SchemaValidator())->validateJson(\json_decode('1.0'), '{"type": "integer"}');
 
-        $this->assertIsFloat($result);
+        $this->assertSame(1, $result);
     }
 
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function provideIntegerSchema(): iterable
+    public function testNumbersAreNormalizedInsideStructuresAndTheArgumentIsNotModified(): void
     {
-        yield 'integer' => ['{"type": "integer"}'];
+        $data = \json_decode('{"id": 5.0, "ratio": 0.5, "tags": [1.0]}');
+
+        $result = (new SchemaValidator())->validateJson($data, '{"type": "object"}');
+
+        $this->assertEquals(\json_decode('{"id": 5, "ratio": 0.5, "tags": [1]}'), $result);
+        $this->assertIsFloat($data->id);
+    }
+
+    public function testAFloatWithAFractionIsNotAnInteger(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        (new SchemaValidator())->validateJson(\json_decode('1.5'), '{"type": "integer"}');
     }
 }

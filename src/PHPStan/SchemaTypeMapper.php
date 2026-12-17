@@ -19,9 +19,13 @@ use PHPStan\Type\Type;
  * `mixed`). Every keyword that is mapped is a necessary condition of the
  * schema, so the types of several keywords are intersected.
  *
- * Known gap: JSON Schema treats `1.0` as an integer, but json_decode() returns
- * a float for it. Types derived from `integer`, `enum` and `const` do not
- * include that float.
+ * The validator normalizes JSON numbers without a fractional part to integers
+ * (see NumberNormalizer), so `integer` maps to `int` and the literals of `enum`
+ * and `const` are normalized the same way.
+ *
+ * Known gap: a JSON integer outside of the PHP integer range is decoded by
+ * json_decode() as a float, so it is not an `int` although the schema calls it
+ * an `integer`.
  */
 final readonly class SchemaTypeMapper
 {

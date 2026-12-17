@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Art4\PhpstanJsonSchemaValidator\Tests\Unit\PHPStan;
 
 use Art4\PhpstanJsonSchemaValidator\Exception\InvalidSchemaException;
+use Art4\PhpstanJsonSchemaValidator\NumberNormalizer;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\LoadedFiles;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\MappingContext;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\RefResolver;
@@ -20,6 +21,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 
 #[CoversClass(SchemaTypeMapper::class)]
+#[UsesClass(NumberNormalizer::class)]
 #[CoversClass(LoadedFiles::class)]
 #[CoversClass(MappingContext::class)]
 #[CoversClass(RefResolver::class)]
@@ -63,9 +65,19 @@ final class SchemaTypeMapperTest extends PHPStanTestCase
         yield 'enum of wrong kind' => ['{"enum": "a"}', 'mixed'];
         yield 'const string' => ['{"const": "a"}', "'a'"];
         yield 'const int' => ['{"const": 5}', '5'];
+        yield 'const float without a fraction is an integer' => ['{"const": 2.0}', '2'];
+        yield 'const float with a fraction' => ['{"const": 2.5}', '2.5'];
+        yield 'enum with floats without a fraction' => ['{"enum": [1.0, 2.5, 3]}', '1|2.5|3'];
         yield 'const object' => ['{"const": {"a": 1}}', 'mixed'];
         yield 'type and enum' => ['{"type": "string", "enum": ["a", "b"]}', "'a'|'b'"];
 
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideStructureSchemas(): iterable
+    {
         // arrays
         yield 'array' => ['{"type": "array"}', 'list'];
         yield 'array of strings' => ['{"type": "array", "items": {"type": "string"}}', 'list<string>'];
@@ -109,6 +121,13 @@ final class SchemaTypeMapperTest extends PHPStanTestCase
         yield 'anyOf of wrong kind' => ['{"anyOf": "x"}', 'mixed'];
         yield 'type and anyOf are intersected' => ['{"type": ["string", "integer"], "anyOf": [{"type": "string"}, {"type": "boolean"}]}', 'string'];
 
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideRefSchemas(): iterable
+    {
         // local refs
         yield 'local ref' => ['{"$defs": {"s": {"type": "string"}}, "$ref": "#/$defs/s"}', 'string'];
         yield 'local ref in property' => [
@@ -136,6 +155,8 @@ final class SchemaTypeMapperTest extends PHPStanTestCase
     }
 
     #[DataProvider('provideSchemas')]
+    #[DataProvider('provideStructureSchemas')]
+    #[DataProvider('provideRefSchemas')]
     public function testMapJson(string $schema, string $expected): void
     {
         $type = (new SchemaTypeMapper())->mapJson($schema);

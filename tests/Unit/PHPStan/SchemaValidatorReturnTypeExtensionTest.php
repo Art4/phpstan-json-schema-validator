@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Art4\PhpstanJsonSchemaValidator\Tests\Unit\PHPStan;
 
 use Art4\PhpstanJsonSchemaValidator\Exception\InvalidSchemaException;
+use Art4\PhpstanJsonSchemaValidator\NumberNormalizer;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\LoadedFiles;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\MappingContext;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\RefResolver;
@@ -43,6 +44,7 @@ use PHPUnit\Framework\MockObject\Stub;
 #[UsesClass(ResolvedRef::class)]
 #[UsesClass(ShapeFactory::class)]
 #[UsesClass(TypeFactory::class)]
+#[UsesClass(NumberNormalizer::class)]
 #[UsesClass(SchemaLoader::class)]
 #[UsesClass(InvalidSchemaException::class)]
 /**

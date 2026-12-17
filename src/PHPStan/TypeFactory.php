@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Art4\PhpstanJsonSchemaValidator\PHPStan;
 
+use Art4\PhpstanJsonSchemaValidator\NumberNormalizer;
 use PHPStan\Type\BooleanType;
 use PHPStan\Type\ConstantTypeHelper;
 use PHPStan\Type\FloatType;
@@ -21,6 +22,8 @@ use PHPStan\Type\TypeCombinator;
  */
 final readonly class TypeFactory
 {
+    public function __construct(private NumberNormalizer $numbers = new NumberNormalizer()) {}
+
     public function mixed(): Type
     {
         return new MixedType();
@@ -43,9 +46,15 @@ final readonly class TypeFactory
 
     /**
      * The type of a constant JSON scalar (or null), `mixed` for arrays and objects.
+     *
+     * Like the validated data, a float without a fractional part is an integer.
      */
     public function literal(mixed $value): Type
     {
+        if (\is_float($value) && $this->numbers->isIntegral($value)) {
+            return ConstantTypeHelper::getTypeFromValue((int) $value);
+        }
+
         if (\is_scalar($value) || $value === null) {
             return ConstantTypeHelper::getTypeFromValue($value);
         }

@@ -13,7 +13,9 @@ use Opis\JsonSchema\Validator;
 /**
  * Validates the result of json_decode() against a JSON Schema.
  *
- * At runtime both methods return the given data unchanged. With the bundled
+ * At runtime both methods return the given data, with one change: JSON numbers
+ * without a fractional part (`1.0`) become integers, as JSON Schema treats them
+ * as integers. The argument itself is not modified. With the bundled
  * PHPStan extension, PHPStan infers a precise return type from the schema, as
  * long as the schema argument is a constant string.
  */
@@ -21,7 +23,10 @@ final readonly class SchemaValidator
 {
     private const MAX_ERRORS = 100;
 
-    public function __construct(private SchemaLoader $loader = new SchemaLoader()) {}
+    public function __construct(
+        private SchemaLoader $loader = new SchemaLoader(),
+        private NumberNormalizer $normalizer = new NumberNormalizer(),
+    ) {}
 
     /**
      * Validates data that was decoded with json_decode() (objects as \stdClass).
@@ -70,6 +75,8 @@ final readonly class SchemaValidator
 
     private function validate(Validator $validator, mixed $data, object|bool|string $schema): mixed
     {
+        $data = $this->normalizer->normalize($data);
+
         try {
             $result = $validator->validate($data, $schema);
         } catch (SchemaException|\RuntimeException $exception) {

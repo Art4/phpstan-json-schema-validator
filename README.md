@@ -125,7 +125,7 @@ Put `\PHPStan\dumpType($user);` after the call (or run PHPStan with `--level 10`
 
 ## How it works
 
-* `SchemaValidator::validateFile()` / `validateJson()` validate the data with [opis/json-schema](https://github.com/opis/json-schema) (draft 2020-12 by default) and return the data **unchanged** (type `mixed` at runtime). Invalid data throws a `ValidationException` (errors by JSON pointer), an unusable schema an `InvalidSchemaException`.
+* `SchemaValidator::validateFile()` / `validateJson()` validate the data with [opis/json-schema](https://github.com/opis/json-schema) (draft 2020-12 by default) and return the data (type `mixed` at runtime). The only change: JSON numbers without a fractional part (`1.0`) become integers, because JSON Schema treats them as integers. The argument itself is not modified. Invalid data throws a `ValidationException` (errors by JSON pointer), an unusable schema an `InvalidSchemaException`.
 * A bundled PHPStan extension reads the same schema while analysing and narrows the return type. It is registered automatically with [phpstan/extension-installer](https://github.com/phpstan/extension-installer), otherwise include `extension.neon`.
 * The PHPStan result cache is aware of the schema files (including relative `$ref`s): change a schema and PHPStan re-analyses the files that use it.
 
@@ -154,7 +154,7 @@ The type is never narrower than what the schema guarantees (several keywords of 
 
 ### Known gaps
 
-* JSON Schema treats `1.0` as an `integer`, but `json_decode('1.0')` returns a float. The type for `integer` is `int` regardless (a test documents it). Planned: normalize after validation.
+* JSON integers outside of the PHP integer range (beyond ±9.2e18) are decoded by `json_decode()` as floats. A schema may call them `integer`, but the type is `int` regardless. Bound such values in your schema (`minimum`/`maximum`) or avoid them.
 * PHPStan stops Xdebug's code coverage while it analyses; the extension is therefore covered by unit tests, and `tests/PHPStan` additionally lets PHPStan analyse real code (`assertType()`).
 
 ## Development
