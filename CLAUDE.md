@@ -22,6 +22,10 @@ The dev container runs the lowest supported PHP version (8.2), image defined in 
 - Metric limits in `phpmd.xml` are never raised; fix the code instead.
 - Tests call assertions as `$this->assert*()` (Rector enforces it; the matching PHPStan ignore is intentional).
 
+## Git workflow
+
+`main` is protected. Never commit or push on `main`: create a feature branch for every change, push it and open a pull request. Pull request titles and descriptions are written in English, and CI must be green before merging. Releases and merges are the maintainer's decision; do not merge or tag on your own.
+
 ## CI (GitHub Actions)
 
 `.github/workflows/ci.yml` runs on pushes to `main`, on pull requests and manually.
