@@ -10,6 +10,13 @@
 
     <rule ref="rulesets/cleancode.xml">
         <exclude name="MissingImport"/>
+        <exclude name="StaticAccess"/>
+    </rule>
+    <!-- PHPStan's type API is static by design; there is no instance alternative. -->
+    <rule ref="rulesets/cleancode.xml/StaticAccess">
+        <properties>
+            <property name="exceptions" value="PHPStan\Type\TypeCombinator,PHPStan\Type\ConstantTypeHelper,PHPStan\Type\VerbosityLevel"/>
+        </properties>
     </rule>
     <!-- Global PHP classes are written fully qualified by the code style. -->
     <rule ref="rulesets/cleancode.xml/MissingImport">

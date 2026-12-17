@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Art4\PhpstanJsonSchemaValidator\PHPStan;
+
+use Art4\PhpstanJsonSchemaValidator\Exception\InvalidSchemaException;
+use Art4\PhpstanJsonSchemaValidator\SchemaLoader;
+use PHPStan\Type\Type;
+
+/**
+ * Computes the PHPStan type of the data that a JSON Schema accepts.
+ *
+ * The data is expected to come from json_decode() without `$associative`, so
+ * JSON objects are \stdClass.
+ *
+ * The type must never be narrower than what the schema guarantees. Whatever
+ * cannot be expressed as a PHPStan type is widened (in the worst case to
+ * `mixed`). Every keyword that is mapped is a necessary condition of the
+ * schema, so the types of several keywords are intersected.
+ *
+ * Known gap: JSON Schema treats `1.0` as an integer, but json_decode() returns
+ * a float for it. Types derived from `integer`, `enum` and `const` do not
+ * include that float.
+ */
+final readonly class SchemaTypeMapper
+{
+    private RefResolver $refResolver;
+
+    private TypeFactory $types;
+
+    private ShapeFactory $shapes;
+
+    public function __construct(private SchemaLoader $loader = new SchemaLoader())
+    {
+        $this->refResolver = new RefResolver($loader);
+        $this->types = new TypeFactory();
+        $this->shapes = new ShapeFactory();
+    }
+
+    /**
+     * @throws InvalidSchemaException if the schema file cannot be read
+     */
+    public function mapFile(string $path): Type
+    {
+        $schema = $this->loader->loadFile($path);
+        $realPath = (string) \realpath($path);
+
+        return $this->map($schema, new MappingContext($schema, \dirname($realPath), $realPath));
+    }
+
+    /**
+     * @throws InvalidSchemaException if the schema is not valid JSON
+     */
+    public function mapJson(string $json): Type
+    {
+        $schema = $this->loader->loadJson($json);
+
+        return $this->map($schema, new MappingContext($schema, null, 'inline'));
+    }
+
+    private function map(mixed $schema, MappingContext $context): Type
+    {
+        if (! $schema instanceof \stdClass) {
+            return $this->types->mixed();
+        }
+
+        $parts = [];
+
+        foreach (\get_object_vars($schema) as $keyword => $value) {
+            $part = match ($keyword) {
+                'type' => $this->mapTypeKeyword($value, $schema, $context),
+                'const' => $this->types->literal($value),
+                'enum' => $this->mapEnum($value),
+                'anyOf', 'oneOf' => $this->mapAlternatives($value, $context),
+                '$ref' => $this->mapRef($value, $context),
+                default => null,
+            };
+
+            if ($part instanceof Type) {
+                $parts[] = $part;
+            }
+        }
+
+        if ($parts === []) {
+            return $this->types->mixed();
+        }
+
+        return $this->types->intersection($parts);
+    }
+
+    private function mapTypeKeyword(mixed $type, \stdClass $schema, MappingContext $context): Type
+    {
+        $names = \is_string($type) ? [$type] : $type;
+
+        if (! \is_array($names) || $names === []) {
+            return $this->types->mixed();
+        }
+
+        return $this->types->union(\array_values(\array_map(
+            fn(mixed $name): Type => \is_string($name) ? $this->mapTypeName($name, $schema, $context) : $this->types->mixed(),
+            $names,
+        )));
+    }
+
+    private function mapTypeName(string $name, \stdClass $schema, MappingContext $context): Type
+    {
+        return match ($name) {
+            'array' => $this->mapArray($schema, $context),
+            'object' => $this->mapObject($schema, $context),
+            default => $this->types->primitive($name),
+        };
+    }
+
+    private function mapArray(\stdClass $schema, MappingContext $context): Type
+    {
+        $items = $schema->items ?? null;
+
+        // `items` only describes all elements if there are no `prefixItems`.
+        $element = $items instanceof \stdClass && ! \property_exists($schema, 'prefixItems')
+            ? $this->map($items, $context)
+            : $this->types->mixed();
+
+        return $this->shapes->list($element);
+    }
+
+    private function mapObject(\stdClass $schema, MappingContext $context): Type
+    {
+        $properties = $schema->properties ?? null;
+        $required = \is_array($schema->required ?? null) ? \array_values(\array_filter($schema->required, \is_string(...))) : [];
+
+        $types = [];
+
+        foreach ($properties instanceof \stdClass ? \get_object_vars($properties) : [] as $name => $subSchema) {
+            $types[$name] = $this->map($subSchema, $context);
+        }
+
+        foreach ($required as $name) {
+            $types[$name] ??= $this->types->mixed();
+        }
+
+        return $this->shapes->object($types, $required);
+    }
+
+    private function mapEnum(mixed $values): Type
+    {
+        if (! \is_array($values) || $values === []) {
+            return $this->types->mixed();
+        }
+
+        return $this->types->union(\array_values(\array_map($this->types->literal(...), $values)));
+    }
+
+    private function mapAlternatives(mixed $branches, MappingContext $context): Type
+    {
+        if (! \is_array($branches) || $branches === []) {
+            return $this->types->mixed();
+        }
+
+        return $this->types->union(\array_values(\array_map(fn(mixed $branch): Type => $this->map($branch, $context), $branches)));
+    }
+
+    private function mapRef(mixed $ref, MappingContext $context): Type
+    {
+        $resolved = \is_string($ref) ? $this->refResolver->resolve($ref, $context) : null;
+
+        // A reference that cannot be resolved, or leads back to itself, is not narrowed.
+        if (! $resolved instanceof ResolvedRef || \in_array($resolved->key, $context->visiting, true)) {
+            return $this->types->mixed();
+        }
+
+        return $this->map($resolved->schema, $resolved->context);
+    }
+}
