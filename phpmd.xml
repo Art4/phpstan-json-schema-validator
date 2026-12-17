@@ -15,7 +15,7 @@
     <!-- PHPStan's type API is static by design; there is no instance alternative. -->
     <rule ref="rulesets/cleancode.xml/StaticAccess">
         <properties>
-            <property name="exceptions" value="PHPStan\Type\TypeCombinator,PHPStan\Type\ConstantTypeHelper,PHPStan\Type\VerbosityLevel"/>
+            <property name="exceptions" value="PHPStan\Type\TypeCombinator,PHPStan\Type\ConstantTypeHelper,PHPStan\Type\IntegerRangeType,PHPStan\Type\Constant\ConstantArrayTypeBuilder,PHPStan\Type\VerbosityLevel"/>
         </properties>
     </rule>
     <!-- Global PHP classes are written fully qualified by the code style. -->

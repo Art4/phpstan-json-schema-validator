@@ -6,8 +6,10 @@ namespace Art4\PhpstanJsonSchemaValidator\Tests\Unit\PHPStan;
 
 use Art4\PhpstanJsonSchemaValidator\Exception\InvalidSchemaException;
 use Art4\PhpstanJsonSchemaValidator\NumberNormalizer;
+use Art4\PhpstanJsonSchemaValidator\PHPStan\IntegerBounds;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\LoadedFiles;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\MappingContext;
+use Art4\PhpstanJsonSchemaValidator\PHPStan\RefinedTypeFactory;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\RefResolver;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\ResolvedRef;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\SchemaArgumentResolver;
@@ -43,6 +45,8 @@ use PHPUnit\Framework\MockObject\Stub;
 #[UsesClass(RefResolver::class)]
 #[UsesClass(ResolvedRef::class)]
 #[UsesClass(ShapeFactory::class)]
+#[UsesClass(RefinedTypeFactory::class)]
+#[UsesClass(IntegerBounds::class)]
 #[UsesClass(TypeFactory::class)]
 #[UsesClass(NumberNormalizer::class)]
 #[UsesClass(SchemaLoader::class)]
@@ -75,8 +79,8 @@ final class SchemaValidatorReturnTypeExtensionTest extends PHPStanTestCase
      */
     public static function provideSchemas(): iterable
     {
-        yield 'file' => ['validateFile', self::SCHEMAS . '/person.json', 'object{name: string, age?: int}'];
-        yield 'file with relative refs' => ['validateFile', self::SCHEMAS . '/refs/main.json', 'object{name: string, age?: int}'];
+        yield 'file' => ['validateFile', self::SCHEMAS . '/person.json', 'object{name: non-empty-string, age?: int}'];
+        yield 'file with relative refs' => ['validateFile', self::SCHEMAS . '/refs/main.json', 'object{name: non-empty-string, age?: int}'];
         yield 'file that does not exist' => ['validateFile', self::SCHEMAS . '/missing.json', null];
         yield 'file that is not valid JSON' => ['validateFile', self::SCHEMAS . '/broken.json', null];
         yield 'json' => ['validateJson', '{"type": "string"}', 'string'];

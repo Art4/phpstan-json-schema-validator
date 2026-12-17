@@ -22,7 +22,10 @@ use PHPStan\Type\TypeCombinator;
  */
 final readonly class TypeFactory
 {
-    public function __construct(private NumberNormalizer $numbers = new NumberNormalizer()) {}
+    public function __construct(
+        private NumberNormalizer $numbers = new NumberNormalizer(),
+        private ShapeFactory $shapes = new ShapeFactory(),
+    ) {}
 
     public function mixed(): Type
     {
@@ -30,13 +33,12 @@ final readonly class TypeFactory
     }
 
     /**
-     * The type of a JSON primitive (`string`, `integer`, `number`, `boolean`, `null`), `mixed` for any other name.
+     * The type of a JSON primitive (`string`, `number`, `boolean`, `null`; `integer` is built by RefinedTypeFactory), `mixed` for any other name.
      */
     public function primitive(string $jsonType): Type
     {
         return match ($jsonType) {
             'string' => new StringType(),
-            'integer' => new IntegerType(),
             'number' => TypeCombinator::union(new IntegerType(), new FloatType()),
             'boolean' => new BooleanType(),
             'null' => new NullType(),
@@ -75,6 +77,6 @@ final readonly class TypeFactory
      */
     public function intersection(array $types): Type
     {
-        return TypeCombinator::intersect(...$types);
+        return TypeCombinator::intersect(...$this->shapes->mergeShapes($types));
     }
 }

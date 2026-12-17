@@ -35,11 +35,17 @@ final readonly class SchemaTypeMapper
 
     private ShapeFactory $shapes;
 
+    private RefinedTypeFactory $refined;
+
+    private IntegerBounds $bounds;
+
     public function __construct(private SchemaLoader $loader = new SchemaLoader())
     {
         $this->refResolver = new RefResolver($loader);
         $this->types = new TypeFactory();
         $this->shapes = new ShapeFactory();
+        $this->refined = new RefinedTypeFactory();
+        $this->bounds = new IntegerBounds();
     }
 
     /**
@@ -82,6 +88,7 @@ final readonly class SchemaTypeMapper
                 'const' => $this->types->literal($value),
                 'enum' => $this->mapEnum($value),
                 'anyOf', 'oneOf' => $this->mapAlternatives($value, $context),
+                'allOf' => $this->mapAllOf($value, $context),
                 '$ref' => $this->mapRef($value, $context),
                 default => null,
             };
@@ -115,22 +122,40 @@ final readonly class SchemaTypeMapper
     private function mapTypeName(string $name, \stdClass $schema, MappingContext $context): Type
     {
         return match ($name) {
+            'string' => $this->mapString($schema),
+            'integer' => $this->refined->integer($this->bounds->lower($schema), $this->bounds->upper($schema)),
             'array' => $this->mapArray($schema, $context),
             'object' => $this->mapObject($schema, $context),
             default => $this->types->primitive($name),
         };
     }
 
+    private function mapString(\stdClass $schema): Type
+    {
+        return $this->atLeast($schema->minLength ?? null, 1) ? $this->refined->nonEmptyString() : $this->types->primitive('string');
+    }
+
     private function mapArray(\stdClass $schema, MappingContext $context): Type
     {
         $items = $schema->items ?? null;
+        $prefix = \is_array($schema->prefixItems ?? null) ? \array_map(fn(mixed $item): Type => $this->map($item, $context), $schema->prefixItems) : [];
+        $nonEmpty = $this->atLeast($schema->minItems ?? null, 1);
 
-        // `items` only describes all elements if there are no `prefixItems`.
-        $element = $items instanceof \stdClass && ! \property_exists($schema, 'prefixItems')
-            ? $this->map($items, $context)
+        if ($prefix !== [] && $items === false) {
+            return $this->shapes->tuple(\array_values($prefix), \is_int($schema->minItems ?? null) ? \max(0, $schema->minItems) : 0);
+        }
+
+        // Without `prefixItems`, `items` describes every element; with them, the elements after the prefix.
+        $element = $items instanceof \stdClass
+            ? $this->types->union([...\array_values($prefix), $this->map($items, $context)])
             : $this->types->mixed();
 
-        return $this->shapes->list($element);
+        return $nonEmpty ? $this->shapes->nonEmptyList($element) : $this->shapes->list($element);
+    }
+
+    private function atLeast(mixed $value, int $minimum): bool
+    {
+        return (\is_int($value) || \is_float($value)) && $value >= $minimum;
     }
 
     private function mapObject(\stdClass $schema, MappingContext $context): Type
@@ -167,6 +192,15 @@ final readonly class SchemaTypeMapper
         }
 
         return $this->types->union(\array_values(\array_map(fn(mixed $branch): Type => $this->map($branch, $context), $branches)));
+    }
+
+    private function mapAllOf(mixed $branches, MappingContext $context): Type
+    {
+        if (! \is_array($branches) || $branches === []) {
+            return $this->types->mixed();
+        }
+
+        return $this->types->intersection(\array_values(\array_map(fn(mixed $branch): Type => $this->map($branch, $context), $branches)));
     }
 
     private function mapRef(mixed $ref, MappingContext $context): Type

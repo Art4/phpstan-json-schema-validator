@@ -10,7 +10,7 @@ $user = (new SchemaValidator())->validateFile(
     __DIR__ . '/user.schema.json',
 );
 
-// PHPStan knows: object{name: string, age?: int, role: 'admin'|'user', tags: list<string>}
+// PHPStan knows: object{name: non-empty-string, age?: int, role: 'admin'|'user', tags: list<string>}
 echo strtoupper($user->name);   // ok
 echo $user->doesNotExist;       // PHPStan error: undefined property
 ```
@@ -73,7 +73,7 @@ function greet(string $json): string
     }
 
     // From here on PHPStan (level 10) knows the exact type of $user:
-    //   object{name: string, age?: int, role: 'admin'|'user', tags: list<string>}
+    //   object{name: non-empty-string, age?: int, role: 'admin'|'user', tags: list<string>}
 
     $greeting = 'Hello ' . strtoupper($user->name)        // string
         . ' (' . $user->role . ', ' . count($user->tags) . ' tags)';
@@ -102,7 +102,7 @@ echo $data->name;               // PHPStan: Cannot access property $name on mixe
 With the validator, typos and wrong assumptions are found at analysis time:
 
 ```php
-echo $user->nmae;               // PHPStan: Access to an undefined property object{name: string, ...}::$nmae.
+echo $user->nmae;               // PHPStan: Access to an undefined property object{name: non-empty-string, ...}::$nmae.
 echo $user->age + 1;            // PHPStan: Access to an undefined property ...::$age (it is optional, guard it with isset())
 $n = count($user->name);        // PHPStan: Parameter #1 $value of function count expects array|Countable, string given.
 ```
@@ -141,14 +141,21 @@ Put `\PHPStan\dumpType($user);` after the call (or run PHPStan with `--level 10`
 | Schema | PHPStan type |
 |---|---|
 | `string`, `boolean`, `null` | `string`, `bool`, `null` |
-| `integer`, `number` | `int`, `int\|float` |
+| `string` + `minLength` ≥ 1 | `non-empty-string` |
+| `integer` | `int` |
+| `integer` + `minimum`/`maximum`/`exclusiveMinimum`/`exclusiveMaximum` | `int<min, max>` |
+| `number` | `int\|float` |
 | `["string", "null"]` | `string\|null` |
 | `enum`, `const` (scalars) | union of literals |
 | `array` + `items` | `list<T>` |
+| `array` + `minItems` ≥ 1 | `non-empty-list<T>` |
+| `array` + `prefixItems` + `items: false` | `array{string, int}` (positions beyond `minItems` are optional) |
+| `array` + `prefixItems` + `items: {…}` | `list<A\|B\|…>` |
 | `object` + `properties` + `required` | `object{a: T, b?: U}` |
 | `anyOf`, `oneOf` | union |
+| `allOf` | intersection; object shapes are merged (`object{a: string, b: int}`) |
 | `$ref` | resolved; recursion is cut off at the second visit (`mixed`) |
-| anything else (`format`, `pattern`, `allOf`, `if/then/else`, `not`, `prefixItems`, …) | **widened**, in the worst case to `mixed` |
+| anything else (`format`, `pattern`, `if/then/else`, `not`, `patternProperties`, …) | **widened**, in the worst case to `mixed` |
 
 The type is never narrower than what the schema guarantees (several keywords of one schema are intersected).
 

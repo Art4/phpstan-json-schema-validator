@@ -15,9 +15,9 @@ function check(mixed $data, string $dynamicPath): void
 {
     $validator = new SchemaValidator();
     // schema from a file
-    assertType('object{name: string, age?: int}', $validator->validateFile($data, __DIR__ . '/../../fixtures/schemas/person.json'));
-    assertType('object{name: string, age?: int}', $validator->validateFile($data, __DIR__ . '/../../fixtures/schemas/refs/main.json'));
-    assertType('object{name: string, age?: int}', $validator->validateFile(schemaPath: __DIR__ . '/../../fixtures/schemas/person.json', data: $data));
+    assertType('object{name: non-empty-string, age?: int}', $validator->validateFile($data, __DIR__ . '/../../fixtures/schemas/person.json'));
+    assertType('object{name: non-empty-string, age?: int}', $validator->validateFile($data, __DIR__ . '/../../fixtures/schemas/refs/main.json'));
+    assertType('object{name: non-empty-string, age?: int}', $validator->validateFile(schemaPath: __DIR__ . '/../../fixtures/schemas/person.json', data: $data));
 
     // schema as JSON string
     assertType('list<string>', $validator->validateJson($data, '{"type": "array", "items": {"type": "string"}}'));
@@ -35,6 +35,19 @@ function check(mixed $data, string $dynamicPath): void
             }
             JSON,
     ));
+
+    // refinements
+    assertType('int<0, 100>', $validator->validateJson($data, '{"type": "integer", "minimum": 0, "maximum": 100}'));
+    assertType('non-empty-string', $validator->validateJson($data, '{"type": "string", "minLength": 1}'));
+    assertType('non-empty-list<string>', $validator->validateJson($data, '{"type": "array", "minItems": 1, "items": {"type": "string"}}'));
+    assertType('array{string, int}', $validator->validateJson($data, '{"type": "array", "prefixItems": [{"type": "string"}, {"type": "integer"}], "items": false, "minItems": 2}'));
+    assertType('object{a: string, b: int}', $validator->validateJson($data, <<<'JSON'
+        {"allOf": [
+            {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]},
+            {"type": "object", "properties": {"b": {"type": "integer"}}, "required": ["b"]}
+        ]}
+        JSON));
+    assertType('int', $validator->validateJson($data, '{"type": "integer"}'));
 
     // the schema is not narrowable
     assertType('mixed', $validator->validateFile($data, $dynamicPath));

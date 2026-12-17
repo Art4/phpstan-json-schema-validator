@@ -59,7 +59,11 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
 | `object` + `properties` + `required` | `object{a: T, b?: U}` |
 | `anyOf` / `oneOf` | union |
 | local and relative `$ref` | resolved |
-| everything else (`format`, `pattern`, `if/then/else`, `not`, `allOf`, …) | widened to the base type |
+| `allOf` | intersection, object shapes merged |
+| `minimum`/`maximum` (+ exclusive) on `integer` | `int<min, max>` |
+| `minLength` / `minItems` ≥ 1 | `non-empty-string` / `non-empty-list<T>` |
+| `prefixItems` + `items: false` | list shape `array{string, int}` |
+| everything else (`format`, `pattern`, `if/then/else`, `not`, …) | widened to the base type |
 
 ## Ground rules
 
@@ -92,7 +96,7 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
 | `src/Exception/` | `ValidationException`, `InvalidSchemaException` |
 | `src/PHPStan/SchemaTypeMapper.php` | schema to PHPStan type (core) |
 | `src/PHPStan/RefResolver.php`, `MappingContext.php`, `ResolvedRef.php`, `LoadedFiles.php` | `$ref` resolution, recursion guard, file dependencies |
-| `src/PHPStan/TypeFactory.php`, `ShapeFactory.php` | encapsulate PHPStan's static type API (PHPMD coupling limit) |
+| `src/PHPStan/TypeFactory.php`, `RefinedTypeFactory.php`, `ShapeFactory.php`, `IntegerBounds.php` | encapsulate PHPStan's static type API (PHPMD coupling limit); ranges, non-empty types, lists, tuples, object shape merging |
 | `src/PHPStan/SchemaArgumentResolver.php` | resolve the schema argument (`__DIR__`, concatenation, named arguments) |
 | `src/PHPStan/SchemaValidatorReturnTypeExtension.php` | dynamic return type extension, reports file dependencies |
 | `extension.neon` | service registration, loaded by the extension-installer via `composer.json` (`extra.phpstan.includes`) |
@@ -101,10 +105,10 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
 
 - **Phase 2:**
   1. ~~Normalization of integral floats to `int` (Q8)~~ done.
-  2. `allOf` (intersection or merge).
-  3. `int<min,max>` from `minimum`/`maximum`.
-  4. `non-empty-string` / `non-empty-list` from `minLength`/`minItems`.
-  5. `prefixItems` as list shape.
+  2. ~~`allOf` (intersection; object shapes are merged because PHPStan's own intersection of two shapes is `never`)~~ done.
+  3. ~~`int<min,max>` from `minimum`/`maximum`/`exclusiveMinimum`/`exclusiveMaximum`~~ done.
+  4. ~~`non-empty-string` / `non-empty-list` from `minLength`/`minItems`~~ done.
+  5. ~~`prefixItems` as list shape (`items: false`) or `list<A|B>`~~ done.
   6. Strict mode (Q4).
 - **Idea:** resolve schema paths relative to the calling file (at runtime via `debug_backtrace`, statically via `Scope::getFile()`), so that `'user.schema.json'` works without `__DIR__` and is constant for PHPStan.
 - **Idea:** make variables and constants built from `__DIR__` resolvable (currently `mixed`).
