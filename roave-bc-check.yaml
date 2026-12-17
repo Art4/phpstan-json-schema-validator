@@ -1,0 +1,5 @@
+# Roave cannot load classes from phpstan/phpstan: it ships as a phar. The extension implements two
+# PHPStan interfaces, so the check skips these classes. Real BC breaks of the package are still reported.
+parameters:
+  ignoreErrors:
+    - '#^\[BC\] SKIPPED: .*"PHPStan\\(Rules\\Rule|Type\\DynamicMethodReturnTypeExtension)" could not be found in the located source#'
