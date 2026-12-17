@@ -32,6 +32,97 @@ includes:
     - vendor/art4/phpstan-json-schema-validator/extension.neon
 ```
 
+## Usage
+
+A complete example. First the schema, `user.schema.json`:
+
+```json
+{
+    "type": "object",
+    "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "age": {"type": "integer"},
+        "role": {"enum": ["admin", "user"]},
+        "tags": {"type": "array", "items": {"type": "string"}}
+    },
+    "required": ["name", "role", "tags"]
+}
+```
+
+Then the code that reads untrusted JSON:
+
+```php
+use Art4\PhpstanJsonSchemaValidator\Exception\InvalidSchemaException;
+use Art4\PhpstanJsonSchemaValidator\Exception\ValidationException;
+use Art4\PhpstanJsonSchemaValidator\SchemaValidator;
+
+function greet(string $json): string
+{
+    try {
+        $user = (new SchemaValidator())->validateFile(
+            json_decode($json),                 // mixed
+            __DIR__ . '/user.schema.json',
+        );
+    } catch (ValidationException $e) {
+        // The data does not match the schema: errors by JSON pointer.
+        // e.g. ['/name' => ['Minimum string length is 1, found 0'], '/role' => ['The data should match one item from enum']]
+        return 'Invalid user: ' . implode('; ', array_merge(...array_values($e->getErrors())));
+    } catch (InvalidSchemaException $e) {
+        // The schema itself is missing, broken or cannot be resolved: a programming error.
+        throw $e;
+    }
+
+    // From here on PHPStan (level 10) knows the exact type of $user:
+    //   object{name: string, age?: int, role: 'admin'|'user', tags: list<string>}
+
+    $greeting = 'Hello ' . strtoupper($user->name)        // string
+        . ' (' . $user->role . ', ' . count($user->tags) . ' tags)';
+
+    if (isset($user->age)) {                              // optional property
+        $greeting .= ', ' . ($user->age + 1) . ' next year';   // int
+    }
+
+    return $greeting;
+}
+
+echo greet('{"name": "ada", "role": "admin", "tags": ["math"], "age": 36}');
+// Hello ADA (admin, 1 tags), 37 next year
+
+echo greet('{"name": "", "role": "root", "tags": "x"}');
+// Invalid user: Minimum string length is 1, found 0; ...
+```
+
+Without the validator PHPStan cannot know anything about the data, and rejects every access:
+
+```php
+$data = json_decode($json);
+echo $data->name;               // PHPStan: Cannot access property $name on mixed.
+```
+
+With the validator, typos and wrong assumptions are found at analysis time:
+
+```php
+echo $user->nmae;               // PHPStan: Access to an undefined property object{name: string, ...}::$nmae.
+echo $user->age + 1;            // PHPStan: Access to an undefined property ...::$age (it is optional, guard it with isset())
+$n = count($user->name);        // PHPStan: Parameter #1 $value of function count expects array|Countable, string given.
+```
+
+### Schema as a JSON string
+
+For small schemas you can pass the JSON directly (a nowdoc keeps it readable). It has to be a constant string, like the path:
+
+```php
+$tags = (new SchemaValidator())->validateJson(json_decode($json), <<<'JSON'
+    {"type": "array", "items": {"type": "string"}}
+    JSON);
+
+// PHPStan: list<string>
+```
+
+### What PHPStan sees
+
+Put `\PHPStan\dumpType($user);` after the call (or run PHPStan with `--level 10`) to inspect the inferred type. If you see `mixed`, the schema argument is not a constant string, the schema file does not exist, or the schema is broken: the runtime then throws `InvalidSchemaException`, PHPStan just does not narrow the type.
+
 ## How it works
 
 * `SchemaValidator::validateFile()` / `validateJson()` validate the data with [opis/json-schema](https://github.com/opis/json-schema) (draft 2020-12 by default) and return the data **unchanged** (type `mixed` at runtime). Invalid data throws a `ValidationException` (errors by JSON pointer), an unusable schema an `InvalidSchemaException`.
