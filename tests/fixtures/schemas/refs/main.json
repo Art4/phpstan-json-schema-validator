@@ -1,0 +1,8 @@
+{
+    "type": "object",
+    "properties": {
+        "name": {"$ref": "defs/name.json"},
+        "age": {"$ref": "../shared/age.json"}
+    },
+    "required": ["name"]
+}
