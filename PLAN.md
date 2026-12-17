@@ -2,75 +2,80 @@
 
 ## Ziel
 
-Eine PHP-Library, die den Rückgabewert von `json_decode(): mixed` gegen ein JSON Schema prüft und etwas zurückgibt, bei dem PHPStan (Level 10) den Inhalt statisch kennt.
+Eine PHP-Library, die den Rückgabewert von `json_decode(): mixed` gegen ein JSON Schema prüft und etwas zurückgibt, bei dem PHPStan (Level 10) den Inhalt statisch kennt. Es ist zunächst ein Proof of Concept, der klein bleibt.
 
 ## Kernproblem
 
 Das JSON Schema gibt es erst zur Laufzeit, PHPStan braucht den Typ zur Analysezeit. Das Schema muss deshalb beides bedienen: zur Laufzeit prüfen, statisch den Typ liefern.
 
-## Lösungsansätze
+## Ansatz
 
-| Ansatz | Prinzip | Pro | Contra |
-|---|---|---|---|
-| **A. PHPStan-Extension** (empfohlen) | `validate($data, 'user.schema.json')` gibt zur Laufzeit `mixed` zurück. Eine `DynamicMethodReturnTypeExtension` liest dasselbe Schema zur Analysezeit und berechnet den Typ, z. B. `object{name: string, age?: int}`. | Eine einzige Wahrheit, echtes JSON Schema, keine Codegenerierung | Schema-Argument muss für PHPStan konstant sein. Der Mapper Schema → Type ist die eigentliche Arbeit. |
-| B. Codegen (DTOs aus Schema) | Build-Schritt erzeugt Klassen, die Validierung hydriert sie | Funktioniert ohne Extension, gute IDE-Unterstützung | Generierter Code, Build-Schritt, Schema-Drift. Gibt es schon (z. B. swaggest). |
-| C. PHP-DSL mit Generics | `Schema::object(['name' => Schema::string()])` mit `@template`/`@return Schema<array{…}>` | Kein Plugin nötig | Kein echtes JSON Schema, doppelte Pflege bei externem Schema |
-| D. Umgekehrte Richtung (Valinor-Stil) | PHPStan-Typ ist die Quelle, Schema wird abgeleitet | Existiert bereits (`cuyz/valinor`) | Löst das Problem nicht, wenn das Schema vorgegeben ist |
+Eine PHPStan-Extension (`DynamicMethodReturnTypeExtension`) liest dasselbe Schema zur Analysezeit, das zur Laufzeit validiert, und berechnet daraus den Rückgabetyp, z. B. `object{name: string, age?: int}`. Die Methoden geben zur Laufzeit `mixed` zurück. Ohne installierte Extension bleibt es bei `mixed`, das degradiert gutmütig.
 
-**Entscheidung: A.**
+Verworfene Alternativen: Codegenerierung von DTOs (existiert, z. B. swaggest), eine PHP-DSL mit Generics (kein echtes JSON Schema), die umgekehrte Richtung nach Valinor-Art (löst den Fall mit vorgegebenem Schema nicht).
 
-## Architektur (drei Schichten)
+## Existiert das schon?
 
-1. **Runtime-Validator:** dünner Wrapper um `opis/json-schema` oder `justinrainbow/json-schema`. Kein eigener Validator. Bei Fehlern Exception mit Pfad und Meldungen.
-2. **`SchemaTypeMapper`:** reine Funktion Schema → PHPStan-`Type`. Hängt nur von `phpstan/phpstan` ab, isoliert testbar.
-3. **Extension** (`phpstan-extension.neon`, `DynamicMethodReturnTypeExtension`, `DynamicStaticMethodReturnTypeExtension`): löst das Schema-Argument über `$scope->getType($arg)->getConstantStrings()` auf, lädt das Schema, ruft den Mapper auf. Bei nicht-konstantem Argument Fallback auf `mixed` (optional Fehler).
+Nach zwei Websuchen: nein, es wurde keine Extension gefunden, die ein JSON Schema liest und daraus den Typ der validierten Daten ableitet. Die Suche ist kein Beweis, dass es nichts gibt.
 
-Ohne installierte Extension bleibt der Rückgabetyp `mixed`. Das ist sicher und degradiert gutmütig.
+- [PHPStan-Discussion #5688](https://github.com/phpstan/phpstan/discussions/5688): genau dieses Problem. Der Maintainer empfahl eine eigene Klasse pro Endpoint und einen generischen `Validator<T>`, keine Schema→Typ-Extension.
+- [amiut/phpstan-type-utilities](https://packagist.org/packages/amiut/phpstan-type-utilities): experimentell, leitet Array-Shapes aus PHPDoc ab, wandelt aber kein Schema in den Datentyp um.
+- [PHPStan-Issue #11752](https://github.com/phpstan/phpstan/issues/11752): `json-string`-Typ, nur ein Proposal.
+- Die Mechanik liefern [Dynamic Return Type Extensions](https://phpstan.org/developing-extensions/dynamic-return-type-extensions).
 
-## Mapping Schema → Typ
+## Entscheidungen
+
+| # | Thema | Entscheidung |
+|---|---|---|
+| Q1 | Datenform | Nur `stdClass` (`json_decode($json)` ohne `assoc`), Typ als Object-Shape. Array-Modus später oder gar nicht. |
+| Q2 | Schema-Quelle | Dateipfad oder JSON-String (z. B. Nowdoc). In beiden Fällen muss das Argument für PHPStan konstant sein, sonst `mixed`. |
+| Q3 | PHPStan | Nur `phpstan/phpstan ^2.1`, entwickelt gegen die aktuelle Version (derzeit 2.3.7). |
+| Q4 | Nicht abbildbare Keywords | Lenient: still zum gröberen Typ weiten, kein PHPStan-Fehler. Ein strict-Modus kommt später. |
+| Q5 | Paketzuschnitt | Ein Composer-Paket mit Extension, intern getrennt in `Runtime/` und `PHPStan/`. `phpstan/phpstan` bleibt `require-dev`, Einbindung über `extra.phpstan.includes` bzw. extension-installer. |
+| Q6 | Validator-Backend | `opis/json-schema ^2.6`, Draft 2020-12 als Default, hinter einem kleinen eigenen Interface. |
+| Q8 | `integer` und `1.0` | PoC bildet `integer` auf `int` ab. Bekannte, dokumentierte Lücke: `1.0` gilt als integer, `json_decode` liefert `float`. Test macht sie sichtbar. Phase 2 normalisiert solche Werte nach der Validierung. |
+| Q9 | API | `final class SchemaValidator` im Namespace `Art4\PhpstanJsonSchemaValidator` mit zwei Instanzmethoden: `validateFile(mixed $data, string $schemaPath): mixed` und `validateJson(mixed $data, string $schemaJson): mixed`. Zwei Methoden, damit nicht geraten werden muss, ob ein String Pfad oder JSON ist. |
+| Q10 | Fehler | `ValidationException` bei ungültigen Daten (alle Fehler mit JSON-Pointer-Pfad und Meldung), `InvalidSchemaException` bei fehlendem oder kaputtem Schema. Bei Erfolg kommen die Daten unverändert zurück. |
+| Q11 | Keyword-Umfang PoC | `type` (auch als Liste, z. B. `["string","null"]`), `properties` mit `required`, `items`, `enum`, `const`, `anyOf`, `oneOf`, lokale `$ref`. Alles andere wird geweitet. |
+| Q12 | `$ref` | Relative Datei-Refs (relativ zum Schema) und lokale `#/…`. Keine Remote-Refs. Opis muss zur Laufzeit dasselbe auflösen wie die Analyse. |
+| Q13 | Tests | Konsistenztest: Beispieldokumente (gültig und ungültig) werden von Opis geprüft, gültige müssen vom berechneten Typ akzeptiert werden. Dazu `assertType()`-Tests pro Keyword. |
+| Q14 | Reihenfolge | TDD von innen nach außen: `SchemaTypeMapper`, dann `SchemaValidator`, dann Extension. Jeder Schritt ein eigener Commit, `make qa` vor jedem Commit grün. |
+
+## Mapping Schema → Typ (PoC)
 
 | Schema | PHPStan-Typ |
 |---|---|
 | `string` / `boolean` / `null` | `string` / `bool` / `null` |
-| `integer` | `int`, mit `minimum`/`maximum` als `int<min,max>` |
+| `integer` | `int` (siehe Q8) |
 | `number` | `int\|float` |
+| `type` als Liste | Union der Einzeltypen |
 | `enum` / `const` | Union von Literalen |
-| `minLength ≥ 1` | `non-empty-string` |
-| `array` + `items` | `list<T>`, bei `minItems ≥ 1` `non-empty-list<T>` |
-| `prefixItems` | Listen-Shape `array{string, int}` |
-| `object` + `properties` + `required` | Object-Shape `object{a: T, b?: U}` (bei `assoc=true` Array-Shape) |
+| `array` + `items` | `list<T>` |
+| `object` + `properties` + `required` | `object{a: T, b?: U}` |
 | `anyOf` / `oneOf` | Union |
-| `allOf` | Merge oder Intersection (schwierig) |
-| `$ref` (lokal) | Auflösen, bei Rekursion `mixed` oder benannter Alias |
-| `format`, `pattern`, `if/then/else`, `not`, `patternProperties`, `unevaluated*` | meist nicht ausdrückbar, auf Basistyp **widen** |
+| lokale und relative `$ref` | auflösen |
+| alles andere (`format`, `pattern`, `if/then/else`, `not`, `allOf`, …) | auf den Basistyp weiten |
 
-## Fallstricke
+## Grundregeln
 
-1. **Soundness:** Der Typ darf nie enger sein als das, was die Validierung garantiert. Im Zweifel weiter werden (`mixed`). Hauptregel.
-2. **`integer` und `1.0`:** JSON Schema zählt `1.0` als integer, `json_decode` liefert `float`. Entweder nach der Validierung normalisieren oder `int|float`. Früh entscheiden.
-3. **Offene Objekte:** Ohne `additionalProperties: false` sind Extra-Keys erlaubt. Ein versiegelter Array-Shape wäre unsound. Unsealed Shapes brauchen (Unterstützung in der Ziel-PHPStan-Version prüfen) oder `object{…}`.
-4. **`stdClass` oder `array`:** Bei `assoc: true` wird `{}` zu `[]`, `type: object` schlägt bei naiven Validatoren fehl. Opis arbeitet mit `stdClass`. Primär `stdClass`/Object-Shapes, Array-Modus als Option.
-5. **`default`:** Wird nicht angewendet, optionales Feld bleibt optional (`b?:`).
-6. **Result-Cache:** PHPStan trackt Abhängigkeiten nur auf PHP-Dateien. Geänderte `.schema.json` kann Cache stale lassen. Dokumentieren, Workaround finden (noch zu verifizieren).
-7. **Remote-`$ref`:** Zur Analysezeit nicht auflösbar. Nur lokale/relative Referenzen.
-8. **Unsupported Keywords:** Policy nötig: *lenient* (still widen) oder *strict* (PHPStan-Fehler).
+1. **Soundness:** Der Typ darf nie enger sein als das, was die Validierung garantiert. Im Zweifel weiter werden. Einzige bekannte Ausnahme im PoC ist Q8.
+2. **Offene Objekte:** Ohne `additionalProperties: false` sind Extra-Keys erlaubt. Object-Shapes sind dafür offen, das ist beim Bau gegen die PHPStan-Version zu bestätigen.
+3. **`default`** wird nicht angewendet, ein optionales Feld bleibt optional.
 
-## Teststrategie
+## Qualitätsregeln
 
-- Typ-Tests mit PHPStans `TypeInferenceTestCase` und `assertType()` pro Keyword.
-- **Konsistenz-Test (wichtigster):** Aus dem Schema Beispielinstanzen erzeugen, gültige gegen den berechneten Typ prüfen. Findet unsound Mappings automatisch.
-- Level 10 plus `strict-rules` auf den Testfällen selbst.
+- PHP läuft nur in Docker (`make …`), nie auf dem Host.
+- 100 % Line-Coverage vom ersten Code an und dauerhaft (`make coverage-check`).
+- Keine Git-Forge und keine CI: Alles muss lokal mit `make qa` grün sein.
+- Details in `CLAUDE.md`.
 
-## Umfang / Phasen
+## Offene Fakten (vor der Extension zu klären)
 
-- **MVP:** Primitive, Objekte mit `required`/`properties`, Listen, `enum`/`const`, `anyOf`/`oneOf`, lokale `$ref`, Policy lenient.
-- **Danach:** Intersection bei `allOf`, int-Ranges, `non-empty-*`, `prefixItems`, strict-Modus.
-- **Später:** rekursive Schemas, Array-Modus, Stub-/Alias-Generierung (`@phpstan-import-type`).
+1. **Result-Cache:** Erkennt PHPStans Result-Cache eine geänderte Schema-Datei? Meines Wissens trackt PHPStan Abhängigkeiten nur auf PHP-Dateien. Falls nicht, ist das zu dokumentieren und ein Workaround zu suchen.
+2. **Coverage der Extension:** Zählen PHPStans Typtests (`TypeInferenceTestCase`) innerhalb von PHPUnit in das Coverage-Gate? Davon hängt ab, wie die Extension zu 100 % gedeckt wird.
+3. **Unsealed Shapes und optionale Object-Properties:** Unterstützung in der gewählten PHPStan-Version bestätigen.
 
-## Offene Entscheidungen
+## Phase 2 und später
 
-1. `stdClass` (Object-Shapes), Arrays oder beides?
-2. Validator-Backend: Opis (Draft 2020-12) oder justinrainbow (Draft 4–7)?
-3. Schema auch inline (PHP-Array/String) oder nur als Dateipfad?
-4. Nur PHPStan 2.x oder auch 1.x?
-5. Typ-Alias/Stub-Export zur Wiederverwendung des berechneten Typs?
+- **Phase 2:** `allOf` (Intersection oder Merge), `int<min,max>`, `non-empty-*`, `prefixItems`, Normalisierung zu `int` (Q8), strict-Modus (Q4).
+- **Später:** rekursive Schemas, Array-Modus, Typ-Alias oder Stub-Export (`@phpstan-import-type`), Remote-Refs bewusst nicht.
