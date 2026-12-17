@@ -3,6 +3,14 @@
     "description": "Validate json_decode() results against a JSON Schema and let PHPStan know the resulting type",
     "type": "library",
     "license": "GPL-3.0-or-later",
+    "homepage": "https://github.com/Art4/phpstan-json-schema-validator",
+    "authors": [
+        {
+            "name": "Artur Weigandt",
+            "homepage": "https://wlabs.de/kontakt",
+            "role": "Developer"
+        }
+    ],
     "require": {
         "php": "^8.2",
         "opis/json-schema": "^2.6"
