@@ -9,7 +9,7 @@ DOCKERFILE_DIR := scripts/docker/php
 WORKDIR := /app
 DOCKER_RUN_ARGS := run --rm --user "$(shell id -u):$(shell id -g)" --env "HOME=/tmp" --volume "$(CURDIR):$(WORKDIR)" --workdir "$(WORKDIR)"
 
-.PHONY: build check-docker clean codestyle composer coverage install phpunit phpstan qa shell
+.PHONY: build check-docker clean codestyle composer coverage coverage-check install phpmd phpunit phpstan qa rector refactor shell
 
 .DEFAULT_GOAL := qa
 
@@ -31,14 +31,26 @@ shell: build
 phpunit: build
 	$(DOCKER) $(DOCKER_RUN_ARGS) "$(TAG)" composer phpunit
 
+phpmd: build
+	$(DOCKER) $(DOCKER_RUN_ARGS) "$(TAG)" composer phpmd
+
 phpstan: build
 	$(DOCKER) $(DOCKER_RUN_ARGS) "$(TAG)" composer phpstan
 
 codestyle: build
 	$(DOCKER) $(DOCKER_RUN_ARGS) "$(TAG)" composer codestyle
 
+rector: build
+	$(DOCKER) $(DOCKER_RUN_ARGS) "$(TAG)" composer rector
+
+refactor: build
+	$(DOCKER) $(DOCKER_RUN_ARGS) "$(TAG)" composer refactor
+
 coverage: build
 	$(DOCKER) $(DOCKER_RUN_ARGS) --env "XDEBUG_MODE=coverage" "$(TAG)" composer coverage
+
+coverage-check: build
+	$(DOCKER) $(DOCKER_RUN_ARGS) --env "XDEBUG_MODE=coverage" "$(TAG)" composer coverage-check
 
 qa: build
 	$(DOCKER) $(DOCKER_RUN_ARGS) --env "XDEBUG_MODE=coverage" "$(TAG)" sh -c "if [ ! -f vendor/autoload.php ]; then composer install; fi; composer qa"

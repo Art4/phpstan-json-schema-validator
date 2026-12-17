@@ -8,12 +8,14 @@
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "3.95.32",
+        "phpmd/phpmd": "3.0.0",
         "phpstan/extension-installer": "1.4.3",
         "phpstan/phpstan": "2.3.7",
         "phpstan/phpstan-deprecation-rules": "2.0.5",
         "phpstan/phpstan-phpunit": "2.1.2",
         "phpstan/phpstan-strict-rules": "2.1.1",
-        "phpunit/phpunit": "^11.5 || ^12.5 || ^13.4"
+        "phpunit/phpunit": "^11.5 || ^12.5 || ^13.4",
+        "rector/rector": "2.8.5"
     },
     "autoload": {
         "psr-4": {
@@ -34,12 +36,25 @@
     "scripts": {
         "codestyle": "vendor/bin/php-cs-fixer fix",
         "coverage": "vendor/bin/phpunit --coverage-html=\"build/code-coverage\"",
+        "coverage-check": [
+            "mkdir -p build && vendor/bin/phpunit --coverage-clover=\"build/coverage.xml\"",
+            "php scripts/check-coverage.php"
+        ],
+        "phpmd": "vendor/bin/phpmd analyze src tests --ruleset phpmd.xml",
         "phpstan": "vendor/bin/phpstan analyze --configuration phpstan.neon",
         "phpunit": "vendor/bin/phpunit",
+        "rector": "vendor/bin/rector process --dry-run",
+        "refactor": [
+            "vendor/bin/rector process",
+            "@codestyle"
+        ],
         "qa": [
             "@phpunit",
             "@phpstan",
-            "@codestyle --dry-run --diff"
+            "@phpmd",
+            "@rector",
+            "@codestyle --dry-run --diff",
+            "@coverage-check"
         ]
     }
 }

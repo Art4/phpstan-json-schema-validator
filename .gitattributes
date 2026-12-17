@@ -1,0 +1,14 @@
+/tests                  export-ignore
+/.gitattributes         export-ignore
+/.gitignore             export-ignore
+/.dockerignore          export-ignore
+/.editorconfig          export-ignore
+/.php-cs-fixer.dist.php export-ignore
+/CLAUDE.md              export-ignore
+/Makefile               export-ignore
+/PLAN.md                export-ignore
+/phpmd.xml              export-ignore
+/phpstan.neon           export-ignore
+/phpunit.xml            export-ignore
+/rector.php             export-ignore
+/scripts                export-ignore
