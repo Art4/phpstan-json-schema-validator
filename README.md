@@ -1,6 +1,10 @@
 # phpstan-json-schema-validator
 
 [![CI](https://github.com/Art4/phpstan-json-schema-validator/actions/workflows/ci.yml/badge.svg)](https://github.com/Art4/phpstan-json-schema-validator/actions/workflows/ci.yml)
+[![Latest version](https://img.shields.io/packagist/v/art4/phpstan-json-schema-validator)](https://packagist.org/packages/art4/phpstan-json-schema-validator)
+[![PHP version](https://img.shields.io/packagist/dependency-v/art4/phpstan-json-schema-validator/php)](https://packagist.org/packages/art4/phpstan-json-schema-validator)
+[![Downloads](https://img.shields.io/packagist/dt/art4/phpstan-json-schema-validator)](https://packagist.org/packages/art4/phpstan-json-schema-validator)
+[![License](https://img.shields.io/packagist/l/art4/phpstan-json-schema-validator)](LICENSE)
 
 Validate the result of `json_decode()` against a JSON Schema — and let PHPStan (level 10) know what is inside.
 
