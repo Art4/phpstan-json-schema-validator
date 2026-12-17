@@ -1,5 +1,7 @@
 # phpstan-json-schema-validator
 
+[![CI](https://github.com/Art4/phpstan-json-schema-validator/actions/workflows/ci.yml/badge.svg)](https://github.com/Art4/phpstan-json-schema-validator/actions/workflows/ci.yml)
+
 Validate the result of `json_decode()` against a JSON Schema — and let PHPStan (level 10) know what is inside.
 
 ```php
@@ -186,6 +188,7 @@ PHP runs only in Docker, never on the host. See [CLAUDE.md](CLAUDE.md).
 
 ```
 make qa     # phpunit, phpstan level 10, phpmd, rector, php-cs-fixer, 100% coverage gate
+            # (GitHub Actions runs the same checks on PHP 8.2 to 8.6)
 make shell  # shell in the dev container
 ```
 

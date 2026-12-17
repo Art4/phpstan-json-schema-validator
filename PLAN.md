@@ -75,7 +75,7 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
 
 - PHP only runs in Docker (`make …`), never on the host.
 - 100% line coverage from the first line of code, permanently (`make coverage-check`).
-- No Git forge and no CI: everything must be green locally with `make qa`.
+- `make qa` must be green locally before every commit. GitHub Actions additionally runs the checks on a PHP matrix (8.2 to 8.6, 8.7 as canary).
 - Details in `CLAUDE.md`.
 
 ## Verified facts (previously open)

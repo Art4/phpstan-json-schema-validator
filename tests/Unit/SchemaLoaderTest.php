@@ -21,10 +21,13 @@ final class SchemaLoaderTest extends TestCase
 
     public function testLoadFileThrowsForMissingFile(): void
     {
-        $this->expectException(InvalidSchemaException::class);
-        $this->expectExceptionMessage('does-not-exist.json" cannot be read');
-
-        (new SchemaLoader())->loadFile(__DIR__ . '/does-not-exist.json');
+        try {
+            (new SchemaLoader())->loadFile(__DIR__ . '/does-not-exist.json');
+            $this->fail('An InvalidSchemaException was expected.');
+        } catch (\RuntimeException $runtimeException) {
+            $this->assertInstanceOf(InvalidSchemaException::class, $runtimeException);
+            $this->assertStringContainsString('does-not-exist.json" cannot be read', $runtimeException->getMessage());
+        }
     }
 
     public function testLoadFileThrowsForDirectory(): void
@@ -36,10 +39,13 @@ final class SchemaLoaderTest extends TestCase
 
     public function testLoadFileThrowsForInvalidJson(): void
     {
-        $this->expectException(InvalidSchemaException::class);
-        $this->expectExceptionMessage('not valid JSON');
-
-        (new SchemaLoader())->loadFile(__DIR__ . '/../fixtures/schemas/broken.json');
+        try {
+            (new SchemaLoader())->loadFile(__DIR__ . '/../fixtures/schemas/broken.json');
+            $this->fail('An InvalidSchemaException was expected.');
+        } catch (\RuntimeException $runtimeException) {
+            $this->assertInstanceOf(InvalidSchemaException::class, $runtimeException);
+            $this->assertStringContainsString('not valid JSON', $runtimeException->getMessage());
+        }
     }
 
     public function testLoadJsonDecodesObjectsToStdClass(): void
