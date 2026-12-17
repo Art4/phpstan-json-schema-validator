@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Art4\PhpstanJsonSchemaValidator\Tests\Unit\PHPStan;
 
 use Art4\PhpstanJsonSchemaValidator\Exception\InvalidSchemaException;
+use Art4\PhpstanJsonSchemaValidator\PHPStan\LoadedFiles;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\MappingContext;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\RefResolver;
 use Art4\PhpstanJsonSchemaValidator\PHPStan\ResolvedRef;
@@ -19,6 +20,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 
 #[CoversClass(SchemaTypeMapper::class)]
+#[CoversClass(LoadedFiles::class)]
 #[CoversClass(MappingContext::class)]
 #[CoversClass(RefResolver::class)]
 #[CoversClass(ResolvedRef::class)]

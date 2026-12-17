@@ -57,5 +57,12 @@
             "@codestyle --dry-run --diff",
             "@coverage-check"
         ]
+    },
+    "extra": {
+        "phpstan": {
+            "includes": [
+                "extension.neon"
+            ]
+        }
     }
 }

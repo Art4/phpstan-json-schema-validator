@@ -38,7 +38,7 @@ final readonly class RefResolver
 
         $key = $document->documentId . '#' . $fragment;
 
-        return new ResolvedRef($target, new MappingContext($document->root, $document->directory, $document->documentId, [...$context->visiting, $key]), $key);
+        return new ResolvedRef($target, new MappingContext($document->root, $document->directory, $document->documentId, $context->loadedFiles, [...$context->visiting, $key]), $key);
     }
 
     private function loadDocument(string $file, MappingContext $context): ?MappingContext
@@ -48,6 +48,7 @@ final readonly class RefResolver
         }
 
         $path = $context->directory . '/' . $file;
+        $context->loadedFiles->add($path);
 
         try {
             $schema = $this->loader->loadFile($path);
@@ -57,7 +58,7 @@ final readonly class RefResolver
 
         $realPath = (string) \realpath($path);
 
-        return new MappingContext($schema, \dirname($realPath), $realPath, $context->visiting);
+        return new MappingContext($schema, \dirname($realPath), $realPath, $context->loadedFiles, $context->visiting);
     }
 
     private function followPointer(mixed $node, string $fragment): mixed

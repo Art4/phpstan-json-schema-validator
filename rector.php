@@ -21,4 +21,8 @@ return \Rector\Config\RectorConfig::configure()
     ->withComposerBased(
         phpunit: true,
     )
+    ->withSkip([
+        // Type inference test data: argument order and names are part of what is tested.
+        __DIR__ . '/tests/PHPStan/data',
+    ])
 ;

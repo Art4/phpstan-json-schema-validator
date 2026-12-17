@@ -39,14 +39,19 @@ final readonly class SchemaTypeMapper
     }
 
     /**
+     * @param LoadedFiles|null $loadedFiles receives the schema file and every file it references, even if reading fails
+     *
      * @throws InvalidSchemaException if the schema file cannot be read
      */
-    public function mapFile(string $path): Type
+    public function mapFile(string $path, ?LoadedFiles $loadedFiles = null): Type
     {
+        $loadedFiles ??= new LoadedFiles();
+        $loadedFiles->add($path);
+
         $schema = $this->loader->loadFile($path);
         $realPath = (string) \realpath($path);
 
-        return $this->map($schema, new MappingContext($schema, \dirname($realPath), $realPath));
+        return $this->map($schema, new MappingContext($schema, \dirname($realPath), $realPath, $loadedFiles));
     }
 
     /**
@@ -56,7 +61,7 @@ final readonly class SchemaTypeMapper
     {
         $schema = $this->loader->loadJson($json);
 
-        return $this->map($schema, new MappingContext($schema, null, 'inline'));
+        return $this->map($schema, new MappingContext($schema, null, 'inline', new LoadedFiles()));
     }
 
     private function map(mixed $schema, MappingContext $context): Type

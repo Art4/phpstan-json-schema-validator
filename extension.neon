@@ -1,0 +1,14 @@
+services:
+    -
+        class: Art4\PhpstanJsonSchemaValidator\SchemaLoader
+
+    -
+        class: Art4\PhpstanJsonSchemaValidator\PHPStan\SchemaTypeMapper
+
+    -
+        class: Art4\PhpstanJsonSchemaValidator\PHPStan\SchemaArgumentResolver
+
+    -
+        class: Art4\PhpstanJsonSchemaValidator\PHPStan\SchemaValidatorReturnTypeExtension
+        tags:
+            - phpstan.broker.dynamicMethodReturnTypeExtension
