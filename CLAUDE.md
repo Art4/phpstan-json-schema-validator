@@ -1,6 +1,6 @@
 # phpstan-json-schema-validator
 
-Planung und Entscheidungen: `PLAN.md`.
+Planung, Entscheidungen und Umsetzungsstand: `PLAN.md`. Nutzung: `README.md`.
 
 ## Development environment
 

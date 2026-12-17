@@ -129,4 +129,27 @@ final class SchemaValidatorTest extends TestCase
 
         (new SchemaValidator())->validateJson(\json_decode('{}', true), '{"type": "object"}');
     }
+
+    /**
+     * Known gap (see PLAN.md, Q8): JSON Schema treats 1.0 as an integer, json_decode() returns a float for it,
+     * but the type derived from "integer" is int. This test documents the behaviour until the data is normalized.
+     *
+     * The schema comes from a data provider, so it is not a constant for PHPStan and the extension does not
+     * narrow the type of the result (which would be int).
+     */
+    #[DataProvider('provideIntegerSchema')]
+    public function testKnownGapAnIntegralFloatIsValidForTypeInteger(string $schema): void
+    {
+        $result = (new SchemaValidator())->validateJson(\json_decode('1.0'), $schema);
+
+        $this->assertIsFloat($result);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideIntegerSchema(): iterable
+    {
+        yield 'integer' => ['{"type": "integer"}'];
+    }
 }

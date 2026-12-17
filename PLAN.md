@@ -4,6 +4,10 @@
 
 Eine PHP-Library, die den Rückgabewert von `json_decode(): mixed` gegen ein JSON Schema prüft und etwas zurückgibt, bei dem PHPStan (Level 10) den Inhalt statisch kennt. Es ist zunächst ein Proof of Concept, der klein bleibt.
 
+## Status
+
+**PoC funktioniert** (Stand: `make qa` grün, 100 % Line-Coverage). Praxistest in einem separaten Consumer-Projekt (Composer-Path-Repo, extension-installer, PHPStan Level 10): PHPStan kennt den Typ, meldet erfundene Properties, `json_decode()` ohne Validator bleibt `mixed`, und eine Schema-Änderung invalidiert den Result-Cache. Nutzung und Grenzen: `README.md`.
+
 ## Kernproblem
 
 Das JSON Schema gibt es erst zur Laufzeit, PHPStan braucht den Typ zur Analysezeit. Das Schema muss deshalb beides bedienen: zur Laufzeit prüfen, statisch den Typ liefern.
@@ -69,13 +73,32 @@ Nach zwei Websuchen: nein, es wurde keine Extension gefunden, die ein JSON Schem
 - Keine Git-Forge und keine CI: Alles muss lokal mit `make qa` grün sein.
 - Details in `CLAUDE.md`.
 
-## Offene Fakten (vor der Extension zu klären)
+## Geklärte Fakten (vorher offen)
 
-1. **Result-Cache:** Erkennt PHPStans Result-Cache eine geänderte Schema-Datei? Meines Wissens trackt PHPStan Abhängigkeiten nur auf PHP-Dateien. Falls nicht, ist das zu dokumentieren und ein Workaround zu suchen.
-2. **Coverage der Extension:** Zählen PHPStans Typtests (`TypeInferenceTestCase`) innerhalb von PHPUnit in das Coverage-Gate? Davon hängt ab, wie die Extension zu 100 % gedeckt wird.
-3. **Unsealed Shapes und optionale Object-Properties:** Unterstützung in der gewählten PHPStan-Version bestätigen.
+1. **Result-Cache:** PHPStan 2.3 bietet `DependencyTracker::trackFileDependency()` (im `Scope`-Parameter von Dynamic-Return-Type-Extensions). Die Extension meldet jede gelesene Schema-Datei, auch per `$ref` eingebundene und nicht vorhandene. Eine Schema-Änderung invalidiert den Cache, im Consumer-Projekt verifiziert.
+2. **Coverage der Extension:** Während PHPStan analysiert, ist Xdebug-Coverage gestoppt (`xdebug_code_coverage_started()` ist `false`, vermutlich wegen Fibers). Typtests über `TypeInferenceTestCase` zählen deshalb **nicht** in das Coverage-Gate. Lösung: die Extension wird zusätzlich direkt als Unit-Test mit gestubbtem `Scope` getestet (100 % Coverage), `tests/PHPStan/data` bleibt als End-to-End-Beweis (`#[CoversNothing]`).
+3. **Object-Shapes:** `object{name: string, age?: int}` mit optionalen Properties und Keys wie `foo-bar` funktionieren in PHPStan 2.3.7. Numerische Property-Namen (PHP macht sie zu int-Keys) werden zu `stdClass` geweitet.
+4. **`__DIR__`:** PHPStan behandelt `__DIR__` absichtlich **nicht** als konstanten String (nur `literal-string`). Der Aufruf `__DIR__ . '/x.json'` wäre sonst nie auflösbar. Die Extension wertet `__DIR__` und `.`-Verkettungen daher selbst aus dem AST aus (`SchemaArgumentResolver`). Eine Variable oder Konstante, die aus `__DIR__` gebaut ist, ist weiterhin nicht auflösbar (Rückgabetyp `mixed`).
+5. **Mountpunkt-Falle:** In Docker darf nichts nach `/lib` gemountet werden (Symlink auf `/usr/lib` im Image).
+
+## Umsetzung
+
+| Datei | Aufgabe |
+|---|---|
+| `src/SchemaValidator.php` | Laufzeit-API (`validateFile`, `validateJson`), Opis-Backend |
+| `src/SchemaLoader.php` | Schema aus Datei oder String lesen (`stdClass`) |
+| `src/Exception/` | `ValidationException`, `InvalidSchemaException` |
+| `src/PHPStan/SchemaTypeMapper.php` | Schema → PHPStan-Typ (Kern) |
+| `src/PHPStan/RefResolver.php`, `MappingContext.php`, `ResolvedRef.php`, `LoadedFiles.php` | `$ref`-Auflösung, Rekursionsschutz, Datei-Abhängigkeiten |
+| `src/PHPStan/TypeFactory.php`, `ShapeFactory.php` | Kapseln PHPStans statische Typ-API (Kopplungslimit von PHPMD) |
+| `src/PHPStan/SchemaArgumentResolver.php` | Schema-Argument auflösen (`__DIR__`, Konkatenation, benannte Argumente) |
+| `src/PHPStan/SchemaValidatorReturnTypeExtension.php` | Dynamic-Return-Type-Extension, meldet Datei-Abhängigkeiten |
+| `extension.neon` | Service-Registrierung, per `composer.json` (`extra.phpstan.includes`) vom extension-installer geladen |
 
 ## Phase 2 und später
 
 - **Phase 2:** `allOf` (Intersection oder Merge), `int<min,max>`, `non-empty-*`, `prefixItems`, Normalisierung zu `int` (Q8), strict-Modus (Q4).
+- **Idee:** Schema-Pfade relativ zur aufrufenden Datei auflösen (zur Laufzeit per `debug_backtrace`, statisch über `Scope::getFile()`), damit `'user.schema.json'` ohne `__DIR__` funktioniert und für PHPStan konstant ist.
+- **Idee:** Variablen/Konstanten, die aus `__DIR__` gebaut sind, auflösbar machen (aktuell `mixed`).
+- **Offen:** Lizenz, Paketname und Namespace sind Platzhalter (`composer.json`, MIT). `1.0` bei `enum`/`const` mit ganzzahligen Werten hat dieselbe Lücke wie Q8.
 - **Später:** rekursive Schemas, Array-Modus, Typ-Alias oder Stub-Export (`@phpstan-import-type`), Remote-Refs bewusst nicht.
