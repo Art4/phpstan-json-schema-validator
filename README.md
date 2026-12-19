@@ -1,6 +1,7 @@
 # phpstan-json-schema-validator
 
 [![CI](https://github.com/Art4/phpstan-json-schema-validator/actions/workflows/ci.yml/badge.svg)](https://github.com/Art4/phpstan-json-schema-validator/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](.coverage-floor)
 [![Latest version](https://img.shields.io/packagist/v/art4/phpstan-json-schema-validator)](https://packagist.org/packages/art4/phpstan-json-schema-validator)
 [![PHP version](https://img.shields.io/packagist/dependency-v/art4/phpstan-json-schema-validator/php)](https://packagist.org/packages/art4/phpstan-json-schema-validator)
 [![Downloads](https://img.shields.io/packagist/dt/art4/phpstan-json-schema-validator)](https://packagist.org/packages/art4/phpstan-json-schema-validator)
