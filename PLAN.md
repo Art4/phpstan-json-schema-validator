@@ -114,6 +114,7 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
 
 - **Hydration** (mapping the `json_decode()` result onto objects or DTOs, e.g. `validate($data, MyUser::class)`): decided 2026-12-19. Dedicated mapping libraries already solve it; this package only validates and types plain data.
 - Code generation of classes or type aliases from a schema.
+- Paths relative to the calling file: `validateFile()` takes the absolute path as given, nothing is resolved against the caller.
 - Remote `$ref`s (schemas are never fetched over the network).
 - Full JSON Schema coverage in the type: what PHPStan cannot express is widened.
 
@@ -126,7 +127,6 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
   4. ~~`non-empty-string` / `non-empty-list` from `minLength`/`minItems`~~ done.
   5. ~~`prefixItems` as list shape (`items: false`) or `list<A|B>`~~ done.
   6. ~~Strict mode (Q4)~~ done: `jsonSchemaValidator.strict` (default `false`) enables `UnmappedKeywordsRule`, which reports every keyword (or unresolvable `$ref`) that is not reflected in the type.
-- **Idea:** resolve schema paths relative to the calling file (at runtime via `debug_backtrace`, statically via `Scope::getFile()`), so that `'user.schema.json'` works without `__DIR__` and is constant for PHPStan.
+- **Decided against (2026-12-19):** resolving schema paths relative to the calling file. The library always takes the absolute path the caller passes (`__DIR__ . '/x.json'`); relative paths are not interpreted.
 - **Idea:** make variables and constants built from `__DIR__` resolvable (currently `mixed`).
-- **Open:** package name and namespace are placeholders. 
 - **Later:** recursive schemas, array mode, type alias or stub export (`@phpstan-import-type`); remote refs deliberately not.
