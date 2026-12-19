@@ -1,4 +1,5 @@
 /CLAUDE.md              export-ignore
+.coverage-floor      export-ignore
 /.dockerignore          export-ignore
 /.editorconfig          export-ignore
 /.gitattributes         export-ignore

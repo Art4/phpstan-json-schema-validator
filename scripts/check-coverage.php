@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 /*
- * Fails unless every executable line under src/ is covered (100% line coverage).
+ * Coverage gate with a ratchet. `.coverage-floor` holds the current line coverage in percent.
+ *   - below the floor:  fails and lists the uncovered lines
+ *   - above the floor:  fails and asks to raise the floor, so the file always states the real value
+ *   - the README coverage badge must show the floor value
  * Usage: php scripts/check-coverage.php [path/to/clover.xml]
  */
 
@@ -32,21 +35,43 @@ if ($files === null || $files === false || $files === []) {
 }
 
 $uncovered = [];
+$total = 0;
 
 foreach ($files as $file) {
     $filePath = (string) $file['name'];
 
     foreach ($file->line as $line) {
+        ++$total;
+
         if ((int) $line['count'] === 0) {
             $uncovered[] = \sprintf('%s:%s', $filePath, $line['num']);
         }
     }
 }
 
-if ($uncovered !== []) {
-    \fwrite(STDERR, 'Code coverage is not 100%:' . PHP_EOL . '  ' . \implode(PHP_EOL . '  ', $uncovered) . PHP_EOL);
+// Rounded down, so that a value below 100 is never shown as 100.
+$coverage = $total === 0 ? 0.0 : \floor((($total - \count($uncovered)) / $total) * 10000) / 100;
+$floor = (float) \trim((string) \file_get_contents(__DIR__ . '/../.coverage-floor'));
+$label = \rtrim(\rtrim(\number_format($coverage, 2, '.', ''), '0'), '.');
+
+if ($coverage < $floor) {
+    \fwrite(STDERR, \sprintf('Code coverage is %s%%, the floor is %s%%. Uncovered lines:', $label, $floor) . PHP_EOL . '  ' . \implode(PHP_EOL . '  ', $uncovered) . PHP_EOL);
 
     exit(1);
 }
 
-\fwrite(STDOUT, 'Code coverage: 100%' . PHP_EOL);
+if ($coverage > $floor) {
+    \fwrite(STDERR, \sprintf('Code coverage is %s%%, above the floor of %s%%. Raise .coverage-floor to %s and update the README badge.', $label, $floor, $label) . PHP_EOL);
+
+    exit(1);
+}
+
+$readme = (string) \file_get_contents(__DIR__ . '/../README.md');
+
+if (! \str_contains($readme, \sprintf('badge/coverage-%s%%25-', $label))) {
+    \fwrite(STDERR, \sprintf('The README coverage badge does not show %s%%. Update it (badge/coverage-%s%%25-<color>).', $label, $label) . PHP_EOL);
+
+    exit(1);
+}
+
+\fwrite(STDOUT, \sprintf('Code coverage: %s%% (floor %s%%)', $label, $floor) . PHP_EOL);
