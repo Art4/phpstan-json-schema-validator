@@ -102,6 +102,14 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
 | `src/PHPStan/SchemaValidatorReturnTypeExtension.php` | dynamic return type extension, reports file dependencies |
 | `extension.neon` | service registration, loaded by the extension-installer via `composer.json` (`extra.phpstan.includes`) |
 
+## Positioning (decided 2026-12-19)
+
+- JSON Schema stays the only description language. Describing the expected JSON with PHPStan types instead (as mapping libraries do) was considered and rejected: it needs a runtime validator for PHPDoc types, which already exists elsewhere, and loses the language-independent, shared schema.
+- The library is aimed at **open schemas**: the schema lists only what the code reads, unknown properties are allowed and not part of the type. The README states the use cases and names the alternatives (mappers such as Valinor).
+- Decision rule (README, "When to use it"): if the JSON can be mapped onto DTOs or value objects, a mapping library such as Valinor is the right tool and this package is out of scope. It targets projects that cannot or do not want DTOs or a hydrator, and projects that already have a JSON Schema. It is explicitly not a competitor to mapping libraries.
+- Valinor as an internal runtime backend was examined and rejected (2026-12-19, tested with Valinor 2.8.1): it validates only what PHP types express (`pattern`, `format`, `not`, `if/then/else` would no longer be enforced at runtime), works on associative arrays only (not on the `stdClass` from `json_decode()`, not on `object{}` shapes) and rejects extra keys unless `allowSuperfluousKeys()` is set. Opis stays the backend, so the full schema is enforced.
+- PHPStan is a development-only dependency (`require-dev`, `conflict <2.3`, `suggest`); one package contains both the runtime and the extension.
+
 ## Non-goals
 
 - **Hydration** (mapping the `json_decode()` result onto objects or DTOs, e.g. `validate($data, MyUser::class)`): decided 2026-12-19. Dedicated mapping libraries already solve it; this package only validates and types plain data.

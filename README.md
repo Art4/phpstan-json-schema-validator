@@ -7,7 +7,7 @@
 [![Downloads](https://img.shields.io/packagist/dt/art4/phpstan-json-schema-validator)](https://packagist.org/packages/art4/phpstan-json-schema-validator)
 [![License](https://img.shields.io/packagist/l/art4/phpstan-json-schema-validator)](LICENSE)
 
-Validate the result of `json_decode()` against a JSON Schema — and let PHPStan (level 10) know what is inside.
+Typed access to the parts of a JSON document you need: validate the result of `json_decode()` against a JSON Schema, and PHPStan (level 10) knows the type.
 
 ```php
 use Art4\PhpstanJsonSchemaValidator\SchemaValidator;
@@ -32,7 +32,48 @@ echo $user->doesNotExist;       // PHPStan error: undefined property
 
 The schema is the single source of truth: the runtime validates against it, and PHPStan derives the type from the very same schema. It can live inline (as above) or in a file, see [Schema in a file](#schema-in-a-file).
 
-> **Status: proof of concept.** The API and the supported keywords are small on purpose, see [PLAN.md](PLAN.md).
+> **Status: early (0.x).** The API and the supported keywords are small on purpose and may change before 1.0, see [PLAN.md](PLAN.md).
+
+## When to use it
+
+**If you can map the JSON onto DTOs or value objects, do that.** A mapping library such as [Valinor](https://github.com/CuyZ/Valinor) gives you objects and static types, and this package is not needed. It is not a competitor to such libraries and does not try to rebuild them (hydration is a [non-goal](#non-goals)).
+
+Use this package when you **cannot or do not want DTOs or a hydrator** and still want PHPStan to know what is in the JSON, or when you **already have a JSON Schema**.
+
+The schema describes **what you need**, not everything the JSON may contain. JSON Schema is open by default: properties that the schema does not mention are allowed, they are simply not part of the type. Describe the few fields you read, and PHPStan knows exactly those.
+
+Two cases are the core:
+
+* **Big payloads, few fields.** Webhooks and third-party APIs (payments, Git hosting, shops) send far more than you use. Describe the fields you read, even deep inside the structure.
+* **A schema already exists.** Config and manifest files (SchemaStore), OpenAPI 3.1 components, or contracts shared with a frontend or another service: one document gives the runtime check and the PHP type, with no second model to keep in sync.
+
+```php
+// Only what you read: the rest of the (large) event is ignored.
+$event = (new SchemaValidator())->validateJson(json_decode($json), <<<'JSON'
+    {
+        "type": "object",
+        "properties": {
+            "type": {"const": "invoice.paid"},
+            "data": {"type": "object", "properties": {"object": {"type": "object", "properties": {
+                "id": {"type": "string"},
+                "amount_paid": {"type": "integer", "minimum": 0}
+            }, "required": ["id", "amount_paid"]}}, "required": ["object"]}
+        },
+        "required": ["type", "data"]
+    }
+    JSON);
+
+// PHPStan: object{type: 'invoice.paid', data: object{object: object{id: string, amount_paid: int<0, max>}}}
+echo $event->data->object->id;
+```
+
+Also useful for:
+
+* typing legacy code that works with `stdClass` and arrays, without rewriting it to objects,
+* fixtures and mock responses in tests that must match the real format,
+* stored JSON (database columns, queue messages, cache entries) whose format changes between versions.
+
+If you only need runtime validation without static types, any JSON Schema validator will do; this package adds the PHPStan type on top of the same schema. Where the data is described in PHP types and no schema exists, a mapping library is the simpler choice.
 
 ## Installation
 
