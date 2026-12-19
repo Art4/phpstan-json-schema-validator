@@ -145,7 +145,7 @@ Put `\PHPStan\dumpType($user);` after the call (or run PHPStan with `--level 10`
 
 ## Requirements and conventions
 
-* PHP 8.2+, PHPStan 2.x.
+* PHP 8.2+. PHPStan 2.3+ is only needed where you analyse your code, it is not a dependency of this package. At runtime `SchemaValidator` works without PHPStan; the extension is only loaded by PHPStan itself.
 * Data must come from `json_decode()` **without** `$associative`: JSON objects are `\stdClass`. Data decoded to arrays is rejected at runtime.
 * The schema argument must be a **constant string** for PHPStan: a string literal, `__DIR__ . '/x.json'` (PHPStan itself does not treat `__DIR__` as a constant, the extension resolves it), or a constant expression PHPStan can evaluate. Otherwise the return type stays `mixed`. Use absolute paths for `validateFile()`.
 * `validateJson()` takes the schema as JSON string (e.g. a nowdoc), `validateFile()` a path. Relative `$ref`s to other files and local `#/…` pointers are supported; remote and absolute references are not.
