@@ -34,6 +34,46 @@ The schema is the single source of truth: the runtime validates against it, and 
 
 > **Status: proof of concept.** The API and the supported keywords are small on purpose, see [PLAN.md](PLAN.md).
 
+## Who it is for
+
+The schema describes **what you need**, not everything the JSON may contain. JSON Schema is open by default: properties that the schema does not mention are allowed, they are simply not part of the type. So you describe the few fields you read and PHPStan knows exactly those.
+
+Typical cases:
+
+* **Big payloads, few fields.** Webhooks and third-party APIs (payments, Git hosting, shops) send far more than you use. Describe the three fields you read, even deep inside the structure.
+* **No value objects or hydration.** The project cannot or does not want DTOs, for example because the data is only read once, or the structure is not yours.
+* **A schema already exists.** Config and manifest files (SchemaStore), OpenAPI components, or contracts shared with a frontend or another service: one document gives the runtime check and the PHP type, with no second model to keep in sync.
+* **Typing legacy code.** Code that works with `stdClass` and arrays gains types without being rewritten to objects.
+* **Tests and stored data.** Fixtures and mock responses that must match the real format; JSON columns, queue messages or cache entries whose format changes between versions.
+
+```php
+// Only what you read: the rest of the (large) event is ignored.
+$event = (new SchemaValidator())->validateJson(json_decode($json), <<<'JSON'
+    {
+        "type": "object",
+        "properties": {
+            "type": {"const": "invoice.paid"},
+            "data": {"type": "object", "properties": {"object": {"type": "object", "properties": {
+                "id": {"type": "string"},
+                "amount_paid": {"type": "integer", "minimum": 0}
+            }, "required": ["id", "amount_paid"]}}, "required": ["object"]}
+        },
+        "required": ["type", "data"]
+    }
+    JSON);
+
+// PHPStan: object{type: 'invoice.paid', data: object{object: object{id: string, amount_paid: int<0, max>}}}
+echo $event->data->object->id;
+```
+
+## Alternatives
+
+Use the right tool for the job:
+
+* **You want objects.** If you map JSON onto DTOs or value objects, use a mapping library such as [Valinor](https://github.com/CuyZ/Valinor), which also provides PHPStan support. Hydration is a [non-goal](#non-goals) here.
+* **You describe the data in PHP types only** and no JSON Schema exists: a mapper that works from PHPStan types is simpler than writing a schema. This package pays off where the schema is the shared, language-independent description.
+* **Plain runtime validation** without static types: any JSON Schema validator will do; this package adds the PHPStan type on top of the same schema.
+
 ## Installation
 
 ```
