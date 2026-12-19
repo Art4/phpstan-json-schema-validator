@@ -161,7 +161,7 @@ $n = count($user->name);        // PHPStan: Parameter #1 $value of function coun
 
 ### Schema in a file
 
-Larger schemas, or schemas shared with other tools, belong in a file. Use `validateFile()` with an absolute path (a string literal or `__DIR__ . '/…'`); relative `$ref`s to other files are resolved:
+Larger schemas, or schemas shared with other tools, belong in a file. Use `validateFile()` with an absolute path (`__DIR__ . '/…'`, or a string literal that is absolute); paths are never resolved relative to the calling file; relative `$ref`s to other files are resolved:
 
 ```php
 $user = (new SchemaValidator())->validateFile(
@@ -239,6 +239,7 @@ The schema uses "format", which is not reflected in the PHPStan type. The type i
 
 * **Hydration.** Mapping the result of `json_decode()` onto objects or DTOs (`validate($data, MyUser::class)`) is not a goal of this package. The result stays plain data (`stdClass` and arrays) described by a PHPStan type. Dedicated mapping libraries already solve this well; validate with this package first and map afterwards if you need objects.
 * **Code generation** of classes or type aliases from a schema.
+* **Paths relative to the calling file.** `validateFile()` always takes the absolute path you pass.
 * **Remote `$ref`s.** Schemas are never fetched over the network.
 * **Full JSON Schema coverage in the type.** Keywords that PHPStan types cannot express are widened (see [strict mode](#strict-mode)), never guessed.
 
