@@ -102,6 +102,13 @@ After two web searches: no, no extension was found that reads a JSON Schema and 
 | `src/PHPStan/SchemaValidatorReturnTypeExtension.php` | dynamic return type extension, reports file dependencies |
 | `extension.neon` | service registration, loaded by the extension-installer via `composer.json` (`extra.phpstan.includes`) |
 
+## Non-goals
+
+- **Hydration** (mapping the `json_decode()` result onto objects or DTOs, e.g. `validate($data, MyUser::class)`): decided 2026-12-19. Dedicated mapping libraries already solve it; this package only validates and types plain data.
+- Code generation of classes or type aliases from a schema.
+- Remote `$ref`s (schemas are never fetched over the network).
+- Full JSON Schema coverage in the type: what PHPStan cannot express is widened.
+
 ## Phase 2 and later
 
 - **Phase 2:**

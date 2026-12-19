@@ -11,17 +11,25 @@ Validate the result of `json_decode()` against a JSON Schema — and let PHPStan
 ```php
 use Art4\PhpstanJsonSchemaValidator\SchemaValidator;
 
-$user = (new SchemaValidator())->validateFile(
-    json_decode($json),
-    __DIR__ . '/user.schema.json',
-);
+$user = (new SchemaValidator())->validateJson(json_decode($json), <<<'JSON'
+    {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "age": {"type": "integer"},
+            "role": {"enum": ["admin", "user"]},
+            "tags": {"type": "array", "items": {"type": "string"}}
+        },
+        "required": ["name", "role", "tags"]
+    }
+    JSON);
 
 // PHPStan knows: object{name: non-empty-string, age?: int, role: 'admin'|'user', tags: list<string>}
 echo strtoupper($user->name);   // ok
 echo $user->doesNotExist;       // PHPStan error: undefined property
 ```
 
-`user.schema.json` is the single source of truth: the runtime validates against it, and PHPStan derives the type from the very same file.
+The schema is the single source of truth: the runtime validates against it, and PHPStan derives the type from the very same schema. It can live inline (as above) or in a file, see [Schema in a file](#schema-in-a-file).
 
 > **Status: proof of concept.** The API and the supported keywords are small on purpose, see [PLAN.md](PLAN.md).
 
@@ -40,22 +48,7 @@ includes:
 
 ## Usage
 
-A complete example. First the schema, `user.schema.json`:
-
-```json
-{
-    "type": "object",
-    "properties": {
-        "name": {"type": "string", "minLength": 1},
-        "age": {"type": "integer"},
-        "role": {"enum": ["admin", "user"]},
-        "tags": {"type": "array", "items": {"type": "string"}}
-    },
-    "required": ["name", "role", "tags"]
-}
-```
-
-Then the code that reads untrusted JSON:
+A complete example with an inline schema (a nowdoc keeps it readable). The schema has to be a constant string:
 
 ```php
 use Art4\PhpstanJsonSchemaValidator\Exception\InvalidSchemaException;
@@ -65,9 +58,20 @@ use Art4\PhpstanJsonSchemaValidator\SchemaValidator;
 function greet(string $json): string
 {
     try {
-        $user = (new SchemaValidator())->validateFile(
+        $user = (new SchemaValidator())->validateJson(
             json_decode($json),                 // mixed
-            __DIR__ . '/user.schema.json',
+            <<<'JSON'
+                {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string", "minLength": 1},
+                        "age": {"type": "integer"},
+                        "role": {"enum": ["admin", "user"]},
+                        "tags": {"type": "array", "items": {"type": "string"}}
+                    },
+                    "required": ["name", "role", "tags"]
+                }
+                JSON,
         );
     } catch (ValidationException $e) {
         // The data does not match the schema: errors by JSON pointer.
@@ -113,17 +117,20 @@ echo $user->age + 1;            // PHPStan: Access to an undefined property ...:
 $n = count($user->name);        // PHPStan: Parameter #1 $value of function count expects array|Countable, string given.
 ```
 
-### Schema as a JSON string
+### Schema in a file
 
-For small schemas you can pass the JSON directly (a nowdoc keeps it readable). It has to be a constant string, like the path:
+Larger schemas, or schemas shared with other tools, belong in a file. Use `validateFile()` with an absolute path (a string literal or `__DIR__ . '/…'`); relative `$ref`s to other files are resolved:
 
 ```php
-$tags = (new SchemaValidator())->validateJson(json_decode($json), <<<'JSON'
-    {"type": "array", "items": {"type": "string"}}
-    JSON);
+$user = (new SchemaValidator())->validateFile(
+    json_decode($json),
+    __DIR__ . '/user.schema.json',
+);
 
-// PHPStan: list<string>
+// PHPStan: the same type as above, derived from user.schema.json
 ```
+
+PHPStan's result cache tracks the file: change the schema and the code that uses it is analysed again.
 
 ### What PHPStan sees
 
@@ -185,6 +192,13 @@ The schema uses "format", which is not reflected in the PHPStan type. The type i
 
 * JSON integers outside of the PHP integer range (beyond ±9.2e18) are decoded by `json_decode()` as floats. A schema may call them `integer`, but the type is `int` regardless. Bound such values in your schema (`minimum`/`maximum`) or avoid them.
 * PHPStan stops Xdebug's code coverage while it analyses; the extension is therefore covered by unit tests, and `tests/PHPStan` additionally lets PHPStan analyse real code (`assertType()`).
+
+## Non-goals
+
+* **Hydration.** Mapping the result of `json_decode()` onto objects or DTOs (`validate($data, MyUser::class)`) is not a goal of this package. The result stays plain data (`stdClass` and arrays) described by a PHPStan type. Dedicated mapping libraries already solve this well; validate with this package first and map afterwards if you need objects.
+* **Code generation** of classes or type aliases from a schema.
+* **Remote `$ref`s.** Schemas are never fetched over the network.
+* **Full JSON Schema coverage in the type.** Keywords that PHPStan types cannot express are widened (see [strict mode](#strict-mode)), never guessed.
 
 ## Development
 
